@@ -1,0 +1,21 @@
+{
+  "name": "chaoqiyin-skills",
+  "interface": {
+    "displayName": "ChaoqiYin Skills"
+  },
+  "plugins": [
+    {
+      "name": "bottack",
+      "source": {
+        "source": "local",
+        "path": "./plugins/bottack"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL",
+        "products": ["CODEX"]
+      },
+      "category": "Developer Tools"
+    }
+  ]
+}

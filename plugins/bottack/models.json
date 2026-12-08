@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "tools": {
+    "codex": {
+      "command": ["codex"]
+    },
+    "claude": {
+      "command": ["claude"]
+    }
+  },
+  "roles": {
+    "coordinator": "codex",
+    "implementation": "claude",
+    "diagnosis": "codex",
+    "candidates": ["codex", "claude"],
+    "judge": "codex",
+    "review": "codex",
+    "verification": "claude"
+  }
+}

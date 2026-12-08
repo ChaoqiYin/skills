@@ -1,0 +1,10 @@
+{
+  "name": "bottack",
+  "version": "0.1.0",
+  "description": "Bottack plugin with shared role defaults, Codex and Claude Code delegation, and session routing hooks.",
+  "author": {
+    "name": "ChaoqiYin"
+  },
+  "skills": "./skills/",
+  "hooks": "./hooks/codex-hooks.json"
+}

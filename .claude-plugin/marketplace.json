@@ -1,0 +1,15 @@
+{
+  "name": "chaoqiyin-skills",
+  "description": "Bottack plugins for Claude Code and Codex.",
+  "owner": {
+    "name": "ChaoqiYin"
+  },
+  "plugins": [
+    {
+      "name": "bottack",
+      "source": "./plugins/bottack",
+      "description": "Bottack plugin with shared role defaults, Codex and Claude Code delegation, and session routing hooks.",
+      "version": "0.1.0"
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 {
   "name": "bottack",
   "version": "0.1.0",
-  "description": "Bottack plugin with shared role defaults, Codex and Claude Code delegation, and session routing hooks.",
+  "description": "Bottack plugin with Codex and Claude Code delegation, Feishu Base issue tracking, and session hooks.",
   "author": {
     "name": "ChaoqiYin"
   },

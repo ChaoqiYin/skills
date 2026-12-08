@@ -1,6 +1,6 @@
 # Bottack
 
-面向 Claude Code 和 Codex 的工程协作插件，包含项目初始化、任务编排、共享默认配置和会话启动 hook。技能文档使用简体中文。
+面向 Claude Code 和 Codex 的工程协作插件，支持角色分工、任务编排和飞书多维表格需求管理，配套共享默认配置及会话启动 hook。技能文档使用简体中文。
 
 入口为 [bottack:bot-mode](plugins/bottack/skills/bot-mode/SKILL.md)。[bottack:setup-bot](plugins/bottack/skills/setup-bot/SKILL.md) 配置各角色使用哪个执行工具，`bot-mode` 按分工调用本地 Codex 或 Claude Code。模型、认证、权限和运行环境沿用工具已有设置。
 
@@ -12,8 +12,8 @@
 |---|---|
 | `.claude-plugin/plugin.json` | Claude Code 插件清单 |
 | `.codex-plugin/plugin.json` | Codex 插件清单 |
-| `models.json` | 共享默认工具命令和角色分工 |
-| `skills/` | `setup-bot`、`bot-mode` 及引用文档 |
+| `models.json` | 默认工具命令、角色分工和可选的需求管理配置 |
+| `skills/` | `setup-bot`、`bot-mode`、`lark-issue-tracker` 及引用文档 |
 | `hooks/` | 会话启动配置、脚本和入口提示 |
 
 ## 安装
@@ -62,13 +62,24 @@ codex plugin add bottack@chaoqiyin-skills
 
 例如，`coordinator` 使用 Codex，`implementation` 使用 Claude Code，`review` 使用 Codex。`candidates` 列表至少两项，每项启动独立会话，可以使用相同或不同工具。
 
-模板和项目配置只保存工具启动命令及角色映射，模型沿用本地设置。可使用 PATH 中的命令、绝对路径或用户已有的启动器。格式见 [角色与工具配置](plugins/bottack/skills/bot-mode/references/agents.md)。
+模板和项目配置保存工具命令、角色映射及可选的 `issueTracker`，模型沿用本地设置。可使用 PATH 中的命令、绝对路径或用户已有的启动器。格式见 [角色与工具配置](plugins/bottack/skills/bot-mode/references/agents.md)。
 
 初始化检查命令版本、帮助及必要的进程能力。真实调用是否成功，在执行任务后单独报告。重复初始化保留已确认分工，调整一个角色时保留其他设置。已有项目指令文件会补充配置引用。
 
 插件根目录的 `models.json` 提供初始化建议。已有项目配置优先保留，插件更新不会改变项目分工。`bot-mode` 派工时只读取项目配置。
 
 用户仅为本次任务更换角色工具时，调整随简报传递并优先于项目配置。持久修改通过 `setup-bot` 保存。
+
+## 飞书需求管理
+
+[lark-issue-tracker](plugins/bottack/skills/lark-issue-tracker/SKILL.md) 使用现有多维表格记录需求、状态、依赖和交付证据，通过记录评论讨论问题。
+
+1. 使用 `setup-bot` 启用需求管理并提供任务表链接。它解析资源 ID，映射现有字段和状态，记录已有授权及业务决定权限。
+2. 配置保存到项目 `.bottack/models.json` 的 `issueTracker`。默认 `provider` 为 `none`，启用后为 `lark-base`。缺少必要信息时报告未完成，角色分工可独立完成。
+3. `bot-mode` 关联需求后，由 `coordinator` 按授权更新进展。交付进入评审或验收阶段，满足项目验收规则后才标记完成。
+4. 缺少业务决定时，保存阻塞和恢复条件，按授权在记录评论中提及责任人，然后结束本次任务运行。后续已有调用核验回复、依赖及权限后恢复任务，不创建定时器或监听器。
+
+需求操作通过技能内的 `lark_bot.py` 固定使用机器人身份。需要已安装的 `lark-cli` 及 `lark-base`、`lark-drive`、`lark-shared`，查询人员时还需 `lark-contact`。初始化只核验读取能力，不发布测试评论。字段和授权说明见 [需求管理配置](plugins/bottack/skills/lark-issue-tracker/references/configuration.md)。
 
 ## 执行工具调用
 
@@ -95,6 +106,6 @@ claude plugin validate ./plugins/bottack
 claude plugin validate ./.claude-plugin/marketplace.json
 ```
 
-这些检查验证插件清单、技能路径和 hook 脚本行为。真实客户端中的 hook 启用与工具调用行为分别验证。
+这些检查验证插件清单、技能路径、hook 和机器人身份脚本。脚本测试使用替身 CLI，不访问真实飞书。真实客户端中的 hook 启用、模型工具调用和飞书资源访问分别验证。
 
-编排与宿主分工的思路参考 [pstack-claude](https://github.com/michael-denyer/pstack-claude/tree/main/plugins/pstack)。本仓库的入口和路由为独立编写的最小实现。
+编排思路参考 [pstack-claude](https://github.com/michael-denyer/pstack-claude/tree/main/plugins/pstack)。

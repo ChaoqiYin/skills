@@ -16,5 +16,45 @@
     "judge": "codex",
     "review": "codex",
     "verification": "claude"
+  },
+  "issueTracker": {
+    "provider": "none",
+    "url": null,
+    "baseToken": null,
+    "tableId": null,
+    "viewId": null,
+    "identity": "bot",
+    "fields": {
+      "number": null,
+      "title": null,
+      "status": null,
+      "assignee": null,
+      "priority": null,
+      "progress": null,
+      "details": null,
+      "dependencies": null
+    },
+    "states": {
+      "pending": null,
+      "ready": null,
+      "in_progress": null,
+      "blocked": null,
+      "in_review": null,
+      "awaiting_acceptance": null,
+      "done": null,
+      "cancelled": null
+    },
+    "authorization": {
+      "source": null,
+      "scope": null,
+      "stopConditions": null,
+      "execute": false,
+      "updateRecords": false,
+      "comment": false,
+      "mention": false
+    },
+    "decisionMakers": [],
+    "acceptanceRule": null,
+    "handoffDirectory": ".bottack/handoffs"
   }
 }

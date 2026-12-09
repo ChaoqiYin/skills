@@ -10,7 +10,7 @@
 
 ## 文件结构
 
-配置包含 `version`、`tools`、`roles` 和可选的 `issueTracker`，与模板结构相同。角色键和职责见 [角色定义](roles.md)。
+配置包含 `version`、`tools`、`roles` 和可选的 `verification`、`issueTracker`，与模板结构相同。角色键和职责见 [角色定义](roles.md)。
 
 字段定义如下：
 
@@ -20,11 +20,14 @@
 | `tools` | 定义角色引用的工具，支持 `codex` 和 `claude` |
 | `tools.<tool>.command` | 非空字符串数组，表示可执行文件及固定启动参数 |
 | `roles` | 按 [角色定义](roles.md) 填写的完整工具映射 |
+| `verification.skillPath` | 项目验证技能相对项目根目录的路径，未配置时为 `null` |
 | `issueTracker` | 飞书需求管理配置，字段见 [需求管理配置](../../lark-issue-tracker/references/configuration.md) |
 
 所有角色均须配置。`candidates` 使用至少两项的工具键列表，允许重复。其他角色使用单个工具键。所有引用的工具必须在 `tools` 中定义，也可以只定义一种工具。未知字段、无效角色键、类型或数量不符、空命令均为配置错误。
 
 `issueTracker.provider` 默认为 `none`，未填写该部分时也视为未启用。选择 `lark-base` 后保留已确认的链接、映射和授权，未补齐的项目单独报告。角色调整不重置需求管理配置。
+
+`verification` 未填写或 `skillPath` 为 `null` 时，使用项目已有检查。需要建立可重复的用户流程验收时，使用 [create-verification-skill](../../create-verification-skill/SKILL.md)。登记路径必须在目标项目内、可读取且有有效的技能元数据。验证会话从项目根目录解析该路径，不从隔离工作目录猜测位置。
 
 ## 命令定义
 

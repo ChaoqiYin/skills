@@ -13,7 +13,7 @@
 | `.claude-plugin/plugin.json` | Claude Code 插件清单 |
 | `.codex-plugin/plugin.json` | Codex 插件清单 |
 | `models.json` | 默认工具命令、角色分工和可选的需求管理配置 |
-| `skills/` | `setup-bot`、`bot-mode`、`lark-issue-tracker` 及引用文档 |
+| `skills/` | 初始化、编排、飞书需求管理和辅助技能及其引用文档 |
 | `hooks/` | 会话启动配置、脚本和入口提示 |
 
 ## 安装
@@ -48,7 +48,7 @@ codex plugin add bottack@chaoqiyin-skills
 
 ## 编排规则与任务会话
 
-角色键、职责和边界统一定义在 [角色定义](plugins/bottack/skills/bot-mode/references/roles.md)。两个技能、配置和任务简报共用其中的固定英文键。
+角色键、职责和边界统一定义在 [角色定义](plugins/bottack/skills/bot-mode/references/roles.md)。各技能、配置和任务简报共用其中的固定英文键。
 
 [任务触发规则](plugins/bottack/skills/bot-mode/references/routing.md) 规定设计前置条件、实现与诊断委派、局部修改例外、独立候选比较、敏感变更评审和最终验证。`coordinator` 记录已触发条件及证据；缺少专用技能时仍完成必要动作。
 
@@ -56,19 +56,42 @@ codex plugin add bottack@chaoqiyin-skills
 
 每份任务简报第一行要求先读取 [worker.md](plugins/bottack/skills/bot-mode/worker.md)。各任务角色使用同一契约，按 `PASS`、`ISSUES` 或 `BLOCKED` 返回证据。新任务默认新会话，恢复任务会话须核对状态与输入版本。
 
+## 辅助技能
+
+辅助技能的正文使用简体中文，派工读取项目 `.bottack/models.json`，模型沿用本地工具设置。
+
+| 技能 | 功能 |
+|---|---|
+| [architect](plugins/bottack/skills/architect/SKILL.md) | 设计接口、数据结构和状态归属，并核对实现偏差 |
+| [how](plugins/bottack/skills/how/SKILL.md) | 从代码解释入口、调用链、数据流和失败分支 |
+| [why](plugins/bottack/skills/why/SKILL.md) | 从提交、讨论和需求记录查证设计依据 |
+| [create-verification-skill](plugins/bottack/skills/create-verification-skill/SKILL.md) | 生成项目验证技能及功能索引，运行证明后登记路径 |
+| [interrogate](plugins/bottack/skills/interrogate/SKILL.md) | 使用独立 `review` 会话检查改动，核实问题后报告 |
+| [arena](plugins/bottack/skills/arena/SKILL.md) | 获取独立 `candidates` 方案，交给 `judge` 比较并整合验证 |
+| [swarm](plugins/bottack/skills/swarm/SKILL.md) | 按范围并行分工或竞速，检查每项产物及整合结果 |
+| [show-me-your-work](plugins/bottack/skills/show-me-your-work/SKILL.md) | 追加决策日志，关联证据，并由独立 `review` 复核 |
+
+单独调用辅助技能时，保留其流程和阶段。需要组织多个会话时，只交接一次 `coordinator`；已分配角色的会话只执行本次简报，不重新启动完整任务。
+
 ## 配置角色分工
 
 `setup-bot` 读取 [models.json](plugins/bottack/models.json) 中的默认工具命令和角色分工，检查本地命令，确认后保存到项目根目录 `.bottack/models.json`。所有入口共用这份项目配置。
 
 例如，`coordinator` 使用 Codex，`implementation` 使用 Claude Code，`review` 使用 Codex。`candidates` 列表至少两项，每项启动独立会话，可以使用相同或不同工具。
 
-模板和项目配置保存工具命令、角色映射及可选的 `issueTracker`，模型沿用本地设置。可使用 PATH 中的命令、绝对路径或用户已有的启动器。格式见 [角色与工具配置](plugins/bottack/skills/bot-mode/references/agents.md)。
+模板和项目配置保存工具命令、角色映射及可选的 `verification`、`issueTracker`，模型沿用本地设置。可使用 PATH 中的命令、绝对路径或用户已有的启动器。格式见 [角色与工具配置](plugins/bottack/skills/bot-mode/references/agents.md)。
 
 初始化检查命令版本、帮助及必要的进程能力。真实调用是否成功，在执行任务后单独报告。重复初始化保留已确认分工，调整一个角色时保留其他设置。已有项目指令文件会补充配置引用。
 
 插件根目录的 `models.json` 提供初始化建议。已有项目配置优先保留，插件更新不会改变项目分工。`bot-mode` 派工时只读取项目配置。
 
 用户仅为本次任务更换角色工具时，调整随简报传递并优先于项目配置。持久修改通过 `setup-bot` 保存。
+
+## 项目验证技能
+
+`setup-bot` 检查已有验证技能。需要新建时，使用 `create-verification-skill` 调查启动方式、操作入口及证据，再生成项目内的 `verify` 技能。默认路径为 `.bottack/skills/verify/SKILL.md`，实际运行通过后写入 `verification.skillPath`。
+
+`bot-mode` 和 `verification` 会话从项目根目录解析该路径，读取相关功能索引后验收。未生成技能时继续使用项目已有检查，不能假设客户端会自动发现 `.bottack/skills/`。
 
 ## 飞书需求管理
 
@@ -77,9 +100,17 @@ codex plugin add bottack@chaoqiyin-skills
 1. 使用 `setup-bot` 启用需求管理并提供任务表链接。它解析资源 ID，映射现有字段和状态，记录已有授权及业务决定权限。
 2. 配置保存到项目 `.bottack/models.json` 的 `issueTracker`。默认 `provider` 为 `none`，启用后为 `lark-base`。缺少必要信息时报告未完成，角色分工可独立完成。
 3. `bot-mode` 关联需求后，由 `coordinator` 按授权更新进展。交付进入评审或验收阶段，满足项目验收规则后才标记完成。
-4. 缺少业务决定时，保存阻塞和恢复条件，按授权在记录评论中提及责任人，然后结束本次任务运行。后续已有调用核验回复、依赖及权限后恢复任务，不创建定时器或监听器。
+4. 工具、依赖、验证、权限、远端写入或业务决定使任务无法继续时，先在授权内修复。最终阻塞统一保存交接，并在飞书可用且有授权时写回原需求及 `blocked` 状态。评论与提及分别按授权执行，完成交接后结束本次任务运行。
 
 需求操作通过技能内的 `lark_bot.py` 固定使用机器人身份。需要已安装的 `lark-cli` 及 `lark-base`、`lark-drive`、`lark-shared`，查询人员时还需 `lark-contact`。初始化只核验读取能力，不发布测试评论。字段和授权说明见 [需求管理配置](plugins/bottack/skills/lark-issue-tracker/references/configuration.md)。
+
+## 阻塞交接
+
+所有最终阻塞使用 [固定 JSON 格式](plugins/bottack/skills/lark-issue-tracker/references/handoff.md)，默认保存到项目 `.bottack/handoffs/<blockerKey>.json`。任务标识与 `issueKey` 决定文件名，换会话不更换阻塞标识。
+
+[handoff.py](plugins/bottack/skills/lark-issue-tracker/scripts/handoff.py) 提供 `init`、`read`、`list`、`write` 和 `validate`，只操作本地文件。它检查结构、恢复证据和修订冲突，以锁和原子替换写入，保留原有尝试、评论 ID 与已确认远端结果。
+
+记录状态更新、评论、提及和恢复状态各自保存结果。超时记为 `unknown`，先核对远端再决定重试。飞书不可用或缺少授权时，仍保留本地交接并报告未同步项。后续调用先读取未完成交接，核对技术恢复检查或业务回复、依赖及授权，再恢复任务，不创建调度服务。
 
 ## 执行工具调用
 
@@ -106,6 +137,6 @@ claude plugin validate ./plugins/bottack
 claude plugin validate ./.claude-plugin/marketplace.json
 ```
 
-这些检查验证插件清单、技能路径、hook 和机器人身份脚本。脚本测试使用替身 CLI，不访问真实飞书。真实客户端中的 hook 启用、模型工具调用和飞书资源访问分别验证。
+这些检查验证插件清单、技能路径、hook、机器人身份脚本、决策日志和交接脚本。飞书脚本测试使用替身 CLI，不访问真实飞书。交接测试覆盖跨运行复用、未知写入、恢复证据及并发修订冲突。真实客户端中的 hook 启用、模型工具调用和飞书资源访问分别验证。
 
 编排思路参考 [pstack-claude](https://github.com/michael-denyer/pstack-claude/tree/main/plugins/pstack)。

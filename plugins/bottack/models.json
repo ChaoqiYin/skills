@@ -17,6 +17,9 @@
     "review": "codex",
     "verification": "claude"
   },
+  "verification": {
+    "skillPath": null
+  },
   "issueTracker": {
     "provider": "none",
     "url": null,

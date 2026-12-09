@@ -17,9 +17,11 @@
 | `authorization` | 当前请求或项目指令授予的操作及范围 |
 | `decisionMakers` | 可处理业务决定的人员 ID、决定范围和权限来源 |
 | `acceptanceRule` | 完成验收的规则或项目文档位置 |
-| `handoffDirectory` | 相对项目根目录的持久交接目录，默认为 `.bottack/handoffs` |
+| `handoffDirectory` | 项目内的持久交接目录，默认为 `.bottack/handoffs`，文件使用 [固定交接格式](handoff.md) |
 
 未填写 `issueTracker` 时视为未启用。已选择 `lark-base` 但缺少目标或访问权限时，标记需求管理配置未完成，不改回 `none`。
+
+未启用飞书时，最终阻塞也使用本地交接目录，不会因此发起远端操作。交接脚本校验目录在项目内，拒绝绝对路径及指向项目外部的路径。首次保存交接时才创建目录，不为初始化生成空交接。
 
 ## 字段与状态
 

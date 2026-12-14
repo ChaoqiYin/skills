@@ -80,6 +80,8 @@ codex plugin add bottack@chaoqiyin-skills
 
 `setup-bot` 读取 [models.json](plugins/bottack/models.json) 中的默认工具命令和角色分工，检查本地命令，确认后保存到项目根目录 `.bottack/models.json`。所有入口共用这份项目配置。
 
+完整初始化和首次绘制高清架构图时，[安装脚本](plugins/bottack/skills/architecture-diagram/scripts/ensure_d2.py) 使用 Python 3.8+ 检查系统命令和用户缓存。缺少 D2 0.11.0 时，从官方发布页下载对应平台的压缩包，校验 SHA-256 和程序版本后保存到 `~/.bottack/tools/d2/`，保留其他版本和系统设置。支持 macOS、Linux 和 Windows 的 x64、ARM64 架构。离线环境可提前在系统搜索路径中提供该版本。
+
 例如，`coordinator` 使用 Codex，`implementation` 使用 Claude Code，`review` 使用 Codex。`candidates` 列表至少两项，每项启动独立会话，可以使用相同或不同工具。
 
 模板和项目配置保存工具命令、角色映射及可选的 `repository`、`verification`、`issueTracker`，模型沿用本地设置。可使用 PATH 中的命令、绝对路径或用户已有的启动器。格式见 [角色与工具配置](plugins/bottack/skills/bot-mode/references/agents.md)。

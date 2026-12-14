@@ -30,6 +30,7 @@ class TableResetTests(unittest.TestCase):
         self.fields = {"fldPrimary": dict(name="Original", type="text", is_primary=True),
                        "fldStatus": dict(name="Legacy", type="select", options=[]),
                        "fldExtra": dict(name="Other", type="text")}
+        self.table = {"id": "tblDemo"}
         self.writes = []
         for item in (patch.object(reset, "call", side_effect=self.remote),
                      patch("builtins.print"), patch.object(reset.time, "sleep")):
@@ -37,6 +38,8 @@ class TableResetTests(unittest.TestCase):
             self.addCleanup(item.stop)
 
     def remote(self, tracker, command, *args):
+        if command == "+table-get":
+            return {"table": self.table}
         if command == "+view-get":
             return {"view_id": "vewDemo"}
         if command == "+field-list":
@@ -62,6 +65,53 @@ class TableResetTests(unittest.TestCase):
                 self.fields[f"fld{len(self.fields)}"] = item
         else:
             self.fail(command)
+
+    def cli_remote(self, tracker, command, *args):
+        if command == "+view-get":
+            return {"view": {"id": "vewDemo"}}
+        if command == "+field-list":
+            fields = [dict(v, id=k) for k, v in self.fields.items()]
+            fields.append(fields.pop(0))
+            for field in fields:
+                field.pop("is_primary", None)
+            return {"fields": fields, "total": len(fields)}
+        return self.remote(tracker, command, *args)
+
+    def test_cli_reset_and_reciprocal_delete_readback(self):
+        reset.call.side_effect = self.cli_remote
+        self.table["primary_field"] = "fldPrimary"
+        self.fields["fldOld"] = dict(name="Old", type="link")
+        self.fields["fldReverse"] = dict(name="Reverse", type="link")
+        reset.reset(self.path, False)
+        self.assertFalse(self.writes)
+        reset.reset(self.path, True)
+        saved = json.loads(self.path.read_text())["issueTracker"]["fields"]
+        self.assertEqual(saved["title"], "fldPrimary")
+        self.assertEqual(set(saved), set(reset.UI["fields"]))
+        self.writes.clear()
+        reset.reset(self.path, True)
+        self.assertFalse(self.writes)
+
+    def test_invalid_table_metadata_stops_before_writes(self):
+        reset.call.side_effect = self.cli_remote
+        for table, primary in (("tblOther", "fldPrimary"), ("tblDemo", "fldUnknown")):
+            self.table = dict(id=table, primary_field=primary)
+            with self.subTest(table=table), self.assertRaises(ValueError):
+                reset.reset(self.path, True)
+            self.assertFalse(self.writes)
+            self.assertEqual(self.path.read_text(), self.original)
+
+    def test_conflicting_ids_and_incomplete_lists_stop_before_writes(self):
+        view = {"view": {"id": "vewDemo"}}
+        for responses in (
+            [{"view": {"id": "vewOther", "view_id": "vewDemo"}}],
+            [view, {"fields": [{"id": "fldOther", "field_id": "fldPrimary"}]}],
+            [view, {"fields": [{"id": "fldPrimary"}], "total": 2}],
+        ):
+            reset.call.side_effect = responses
+            with self.subTest(responses=responses), self.assertRaises(ValueError):
+                reset.reset(self.path, True)
+            self.assertEqual(self.path.read_text(), self.original)
 
     def test_preview(self):
         reset.reset(self.path, False)

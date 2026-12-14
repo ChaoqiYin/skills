@@ -41,14 +41,39 @@ def call(tracker, command, *args):
     return json.loads(result.stdout)["data"]
 
 
-def unpack(data, key):
-    if isinstance(data, dict):
-        if data.get("has_more"):
-            raise ValueError("Incomplete field list")
-        data = data.get(key, data.get("items"))
-    if not isinstance(data, list):
-        raise ValueError("Unexpected list response")
-    return data
+def resource_id(item, key):
+    ident = item.get(key, item.get("id"))
+    if not isinstance(ident, str) or not ident.strip() or item.get("id", ident) != ident:
+        raise ValueError(f"Missing or conflicting {key}")
+    return ident
+
+
+def list_fields(tracker):
+    data = call(tracker, "+field-list")
+    fields = data.get("fields", data.get("items")) if isinstance(data, dict) else data
+    if not isinstance(fields, list) or not fields:
+        raise ValueError("Invalid field list")
+    if isinstance(data, dict) and (data.get("has_more") or data.get("total", len(fields)) != len(fields)):
+        raise ValueError("Incomplete field list")
+    fields = [dict(f, field_id=resource_id(f, "field_id")) for f in fields]
+    if len({f["field_id"] for f in fields}) != len(fields):
+        raise ValueError("Duplicate field ID")
+    return fields
+
+
+def primary_field(tracker, fields):
+    marked = [f for f in fields if f.get("is_primary") is True]
+    if len(marked) == 1:
+        return marked[0]
+    if not marked:
+        data = call(tracker, "+table-get")
+        table = data.get("table", data)
+        if resource_id(table, "table_id") != tracker["tableId"]:
+            raise ValueError("Cannot verify the configured table")
+        for field in fields:
+            if field["field_id"] == table.get("primary_field") and "is_primary" not in field:
+                return field
+    raise ValueError("Cannot identify the primary field")
 
 
 def matches(field, target):
@@ -66,10 +91,7 @@ def matches(field, target):
 
 
 def inspect(tracker, attachments_only=False):
-    fields = unpack(call(tracker, "+field-list"), "fields")
-    identifiers = [field["field_id"] for field in fields]
-    if not fields or not all(identifiers) or len(set(identifiers)) != len(fields):
-        raise ValueError("Invalid field list")
+    fields = list_fields(tracker)
     targets = schema(tracker["tableId"])
     attachment = targets["attachments"]
     candidates = [f for f in fields if f["name"] in (UI["legacyAttachmentName"], attachment["name"])]
@@ -82,10 +104,7 @@ def inspect(tracker, attachments_only=False):
         updates = {} if matches(candidates[0], attachment) else {ident: attachment}
         return {"attachments": ident}, {}, updates, []
 
-    primary = [f for f in fields if f.get("is_primary") is True]
-    if len(primary) != 1:
-        raise ValueError("Cannot identify the primary field")
-    title = primary[0]
+    title = primary_field(tracker, fields)
     title_spec = targets.pop("title")
     update = {} if matches(title, title_spec) else {title["field_id"]: title_spec}
     ids = {"title": title["field_id"]}
@@ -128,7 +147,7 @@ def reset(path, apply, attachments_only=False):
             or not all(tracker.get(k) for k in ("url", "baseToken", "tableId", "viewId"))):
         raise ValueError("Configure the bot, table URL, baseToken, tableId and viewId first")
     view = call(tracker, "+view-get", "--view-id", tracker["viewId"])
-    if view.get("view", view).get("view_id") != tracker["viewId"]:
+    if resource_id(view.get("view", view), "view_id") != tracker["viewId"]:
         raise ValueError("Cannot verify the configured view")
     ids, delete, update, create = inspect(tracker, attachments_only)
     enabled = () if attachments_only else OPERATIONS
@@ -144,8 +163,8 @@ def reset(path, apply, attachments_only=False):
             call(tracker, "+field-delete", "--field-id", ident, "--yes")
         except subprocess.CalledProcessError:
             # Deleting a two-way link can remove its reciprocal field as well.
-            remaining = unpack(call(tracker, "+field-list"), "fields")
-            if not remaining or any(field["field_id"] == ident for field in remaining):
+            remaining = list_fields(tracker)
+            if any(field["field_id"] == ident for field in remaining):
                 raise
     for ident, definition in update.items():
         call(tracker, "+field-update", "--field-id", ident,

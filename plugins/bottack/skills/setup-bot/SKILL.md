@@ -44,9 +44,11 @@ description: 读取 models.json 默认分工，配置角色工具和仓库授权
 
 新项目将是否启用飞书需求管理与角色分工一起确认。已有配置保持当前选择，用户要求调整时再修改。`provider: none` 表示不启用，无需检查飞书依赖。
 
+仅将“校验录屏”改为“交付附件”时，执行[附件列改名](../lark-issue-tracker/references/configuration.md#附件列改名)后结束，不重置表格。日常交付兼容旧字段。
+
 首次启用或用户明确要求重置时，完整读取 [lark-issue-tracker](../lark-issue-tracker/SKILL.md) 和 [需求管理配置](../lark-issue-tracker/references/configuration.md)，按以下步骤操作：
 
-已有任务表在重复初始化时保持不变。飞书任务表只提供标准重置。仅调整角色时跳过重置。用户只要求重置已有项目任务表时，直接执行本节，保留角色及其他配置。
+重复初始化和调整角色不重置已有表。用户只要求重置时，保留角色及其他配置。
 
 1. 复用任务表链接，缺失时询问。通过机器人核验目标和评论视图，取得真实的 `baseToken`、`tableId`、`viewId`。按第五节先保存项目配置和目标，保留已有授权范围、停止条件、验收规则和业务决定权限。新目标不能沿用旧表的字段 ID 或授权。
 2. 按[标准重置说明](../lark-issue-tracker/references/configuration.md#标准重置)调用[重置脚本](../lark-issue-tracker/scripts/reset_table.py)。先预览，明确告知强制重置会删除模板外和定义不符的非主列及其数据，不迁移旧标题，以及将开启自动执行、记录更新、评论和提及。已有明确授权时直接应用，缺少授权时一次性确认。

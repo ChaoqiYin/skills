@@ -8,8 +8,9 @@
     "priority": "优先级",
     "assignee": "负责人",
     "dependencies": "前置任务",
-    "recordings": "校验录屏"
+    "attachments": "交付附件"
   },
+  "legacyAttachmentName": "校验录屏",
   "states": {
     "pending": "待处理",
     "ready": "待执行",

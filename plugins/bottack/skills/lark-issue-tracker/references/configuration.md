@@ -23,6 +23,15 @@
 
 未启用飞书时，最终阻塞也使用本地交接目录，不会因此发起远端操作。交接脚本校验目录在项目内，拒绝绝对路径及指向项目外部的路径。首次保存交接时才创建目录，不为初始化生成空交接。
 
+## 附件列改名
+
+已有项目只改名时，先用第一条命令预览，确认授权和目标后执行第二条。保留字段 ID、已有文件、其他列和授权。脚本回读成功后把 `fields.recordings` 替换为 `fields.attachments`。新旧列同时存在时停止，避免误删文件。
+
+```bash
+python3 "$tracker_skill_directory/scripts/reset_table.py" --project "$project_root" --attachments-only
+python3 "$tracker_skill_directory/scripts/reset_table.py" --project "$project_root" --attachments-only --apply
+```
+
 ## 标准重置
 
 从项目配置读取已核验的目标表和视图。将 `tracker_skill_directory` 设为本技能目录的绝对路径，`project_root` 设为项目根目录。第一条命令预览，第二条应用同一个重置方案。
@@ -32,11 +41,11 @@ python3 "$tracker_skill_directory/scripts/reset_table.py" --project "$project_ro
 python3 "$tracker_skill_directory/scripts/reset_table.py" --project "$project_root" --apply
 ```
 
-[任务表模板](../assets/table-ui.json)固定九列。主字段“文本”直接保存标题，逻辑键为 `title`。任务编号自动生成。任务状态和优先级用单选，负责人用单人。需求详情和验收标准分别用文本列。前置任务单向关联本表，由协调者[判断并回写](../SKILL.md#判断并回写前置任务)。校验录屏用附件列。
+[任务表模板](../assets/table-ui.json)固定九列。主字段“文本”直接保存标题，逻辑键为 `title`。任务编号自动生成。任务状态和优先级用单选，负责人用单人。需求详情和验收标准分别用文本列。前置任务单向关联本表，由协调者[判断并回写](../SKILL.md#判断并回写前置任务)。“交付附件”是唯一的附件列，统一存放校验录屏、高清架构图和其他交付文件。
 
 进展只通过原记录评论发送。不另外创建任务标题、最新进展或后续任务列。
 
-强制重置忽略旧字段映射。脚本将主字段设为“文本”，保留符合模板的列，删除其他列并补建缺失列。删除列会丢失其中的数据，包括旧任务标题、历史进展和双向关联。脚本不迁移内容，也不回滚远端变更。应用前核对预览中的主字段和删除清单，先备份需要保留的数据。部分失败时重新预览。
+强制重置要求接口明确标记唯一主字段，缺失或冲突时停止。脚本忽略旧映射，将主字段设为“文本”，原地改名旧录屏附件列，保留符合模板的列。删除其他列后补建缺失列。删除列会丢失其中的数据。脚本不迁移旧标题，也不回滚远端变更。执行前核对预览并备份，部分失败时重新预览。
 
 重置并核验成功后写回真实字段 ID 和状态，同时开启下列四项项目授权。保留已有范围、停止条件和验收规则，缺省范围为目标表，默认要求评审和验收通过。平台侧机器人权限仍需由飞书授予。重置本身不触发任务执行或发送消息。
 
@@ -50,7 +59,7 @@ python3 "$tracker_skill_directory/scripts/reset_table.py" --project "$project_ro
 | `scope` | 可落实到记录或筛选条件的任务范围 |
 | `stopConditions` | 自动执行停止的条件和限制 |
 | `execute` | 是否允许执行任务 |
-| `updateRecords` | 是否允许创建记录、更新状态、需求详情、验收标准和前置任务，以及追加校验录屏 |
+| `updateRecords` | 是否允许创建记录、更新状态、需求详情、验收标准和前置任务，以及追加交付附件 |
 | `comment` | 是否允许发送进展评论或回复记录评论 |
 | `mention` | 是否允许在记录评论中提及责任人 |
 

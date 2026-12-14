@@ -37,3 +37,30 @@ class SkillContracts(unittest.TestCase):
         self.assertCountEqual(re.findall(r"^\| `([a-z_]+)` \|", delivery, re.M), states)
         self.assertEqual(set(schema["properties"]["resumeState"]["enum"]),
                          (states - {"done", "cancelled", "blocked"}) | {"unknown"})
+
+    def test_review_handoff_before_acceptance(self):
+        routing = (SKILLS / "bot-mode/references/routing.md").read_text()
+        delivery = (TRACKER / "references/delivery.md").read_text()
+        rules = {row.split("|")[1].strip(): row for row in routing.splitlines()
+                 if row.startswith("| R")}
+        self.assertIn("`in_review`", rules["R8"])
+        self.assertIn("`review`", rules["R8"])
+        self.assertIn("R8", rules["R9"])
+        self.assertIn("`verification`", rules["R9"])
+        row = next(line for line in delivery.splitlines() if line.startswith("| `in_review`"))
+        anchor = re.search(r"\]\(#([^)]+)\)", row).group(1)
+        stage = delivery.split("## " + anchor + "\n", 1)[1].split("\n## ", 1)[0]
+        self.assertLess(stage.index("`review`"), stage.index("`PASS`"))
+        self.assertLess(stage.index("`PASS`"), stage.index("`verification`"))
+
+    def test_verification_paths_share_environment_preparation(self):
+        policy = SKILLS / "autonomous-execution/SKILL.md"
+        for name in ("bot-mode/references/execution.md",
+                     "create-verification-skill/SKILL.md",
+                     "verification-video/SKILL.md",
+                     "lark-issue-tracker/references/delivery.md",
+                     "lark-issue-tracker/references/blockers.md"):
+            page = SKILLS / name
+            with self.subTest(name=name):
+                links = re.findall(r"\]\(([^)#]+)#[^)]+\)", page.read_text())
+                self.assertIn(policy, [(page.parent / link).resolve() for link in links])

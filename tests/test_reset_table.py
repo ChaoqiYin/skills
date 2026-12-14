@@ -56,7 +56,7 @@ class TableResetTests(unittest.TestCase):
         payload = json.loads(args[args.index("--json") + 1])
         if command == "+field-update":
             self.assertIn("--yes", args)
-            self.fields[args[1]] = dict(payload, is_primary=True)
+            self.fields[args[1]] = dict(payload, is_primary=args[1] == "fldPrimary")
         elif command == "+field-create":
             for item in payload:
                 self.fields[f"fld{len(self.fields)}"] = item
@@ -79,7 +79,7 @@ class TableResetTests(unittest.TestCase):
         self.assertEqual(self.fields[t["fields"]["acceptance"]]["type"], "text")
         self.assertCountEqual([f["name"] for f in self.fields.values()], reset.UI["fields"].values())
         self.assertNotIn("progress", t["fields"])
-        self.assertEqual(self.fields[t["fields"]["recordings"]]["type"], "attachment")
+        self.assertEqual(self.fields[t["fields"]["attachments"]]["type"], "attachment")
         self.assertEqual(set(t["fields"]), set(reset.UI["fields"]))
         self.assertEqual(set(t["fields"]), set(json.loads(self.original)["issueTracker"]["fields"]))
         self.assertFalse(self.fields[t["fields"]["dependencies"]]["bidirectional"])
@@ -103,11 +103,41 @@ class TableResetTests(unittest.TestCase):
         self.assertNotIn("progress", json.loads(self.path.read_bytes())["issueTracker"]["fields"])
 
     def test_existing_recording_column_is_reused(self):
-        self.fields["fldVideo"] = dict(name=reset.UI["fields"]["recordings"], type="attachment")
+        self.fields["fldVideo"] = dict(name=reset.UI["fields"]["attachments"], type="attachment")
         reset.reset(self.path, True)
         fields = json.loads(self.path.read_bytes())["issueTracker"]["fields"]
-        self.assertEqual(fields["recordings"], "fldVideo")
+        self.assertEqual(fields["attachments"], "fldVideo")
         self.assertEqual(self.writes.count("+field-update"), 1)
+
+    def test_rename_only_preserves_other_fields_and_authorizations(self):
+        del self.fields["fldPrimary"]["is_primary"]
+        config = json.loads(self.original)
+        fields = config["issueTracker"]["fields"]
+        fields["recordings"] = "fldVideo"
+        del fields["attachments"]
+        self.path.write_text(json.dumps(config))
+        self.fields["fldVideo"] = dict(name=reset.UI["legacyAttachmentName"], type="attachment")
+        reset.reset(self.path, False, attachments_only=True)
+        self.assertEqual(self.writes, [])
+        reset.reset(self.path, True, attachments_only=True)
+        reset.reset(self.path, True, attachments_only=True)
+        self.assertEqual(self.writes, ["+field-update"])
+        self.assertIn("fldExtra", self.fields)
+        self.assertEqual(self.fields["fldVideo"]["name"], reset.UI["fields"]["attachments"])
+        fields["attachments"] = fields.pop("recordings")
+        self.assertEqual(json.loads(self.path.read_bytes()), config)
+
+    def test_full_reset_renames_legacy_column_in_place(self):
+        self.fields["fldVideo"] = dict(name=reset.UI["legacyAttachmentName"], type="attachment")
+        reset.reset(self.path, True)
+        self.assertEqual(json.loads(self.path.read_bytes())["issueTracker"]["fields"]["attachments"], "fldVideo")
+
+    def test_attachment_conflict_stops_before_deletion(self):
+        self.fields["fldVideo"] = dict(name=reset.UI["legacyAttachmentName"], type="attachment")
+        self.fields["fldFiles"] = dict(name=reset.UI["fields"]["attachments"], type="attachment")
+        with self.assertRaisesRegex(ValueError, "Conflicting attachment"):
+            reset.reset(self.path, True)
+        self.assertFalse(self.writes)
 
     def test_partial_failure(self):
         def fail(tracker, command, *args):
@@ -145,3 +175,10 @@ class TableResetTests(unittest.TestCase):
         self.assertNotIn("fldReverse", self.fields)
         self.assertNotIn("fldOld", self.fields)
         self.assertEqual(len(self.fields), 9)
+
+    def test_missing_primary_marker_never_assumes_the_first_field(self):
+        del self.fields["fldPrimary"]["is_primary"]
+        with self.assertRaisesRegex(ValueError, "primary"):
+            reset.reset(self.path, True)
+        self.assertFalse(self.writes)
+        self.assertEqual(self.path.read_text(), self.original)

@@ -63,6 +63,7 @@ codex plugin add bottack@chaoqiyin-skills
 | 技能 | 功能 |
 |---|---|
 | [autonomous-execution](plugins/bottack/skills/autonomous-execution/SKILL.md) | 协调者和执行角色共用的决策规则，说明何时自行处理、核对授权或报告阻塞 |
+| [architecture-diagram](plugins/bottack/skills/architecture-diagram/SKILL.md) | 根据交付版本绘制中文架构变更图，放入飞书验收和完成评论 |
 | [architect](plugins/bottack/skills/architect/SKILL.md) | 设计接口、数据结构和状态归属，并核对实现偏差 |
 | [how](plugins/bottack/skills/how/SKILL.md) | 从代码解释入口、调用链、数据流和失败分支 |
 | [why](plugins/bottack/skills/why/SKILL.md) | 从提交、讨论和需求记录查证设计依据 |
@@ -97,6 +98,8 @@ codex plugin add bottack@chaoqiyin-skills
 
 ## 项目验证技能
 
+验证者先按[主动准备验证环境](plugins/bottack/skills/autonomous-execution/SKILL.md#主动准备验证环境)检查项目配置，在授权范围内搭建隔离环境、创建临时账号和测试数据并试录。仍无法验证时，报告实际尝试、失败证据和恢复条件。
+
 `setup-bot` 检查已有验证技能。需要新建时，使用 `create-verification-skill` 调查启动方式、操作入口及证据，再生成项目内的 `verify` 技能。默认路径为 `.bottack/skills/verify/SKILL.md`，实际运行通过后写入 `verification.skillPath`。
 
 `bot-mode` 和 `verification` 会话从项目根目录解析该路径，读取相关功能索引后验收。未生成技能时继续使用项目已有检查，不能假设客户端会自动发现 `.bottack/skills/`。
@@ -105,9 +108,13 @@ codex plugin add bottack@chaoqiyin-skills
 
 [lark-issue-tracker](plugins/bottack/skills/lark-issue-tracker/SKILL.md) 使用现有多维表格记录需求、状态、依赖和交付证据，通过记录评论讨论问题。
 
+旧表仅需将“校验录屏”改为“交付附件”时，使用[附件列改名](plugins/bottack/skills/lark-issue-tracker/references/configuration.md#附件列改名)，无需重置整表。
+
 1. 使用 `setup-bot` 启用需求管理并提供任务表链接。它解析资源 ID，按[标准重置说明](plugins/bottack/skills/lark-issue-tracker/references/configuration.md#标准重置)强制重置为九列，核验后开启自动执行、更新记录、评论和提及。重置会删除多余或定义不符的非主列及其数据，请先备份。标题直接填写在首列“文本”。前置任务可留空，协调者会在领取前[判断并回写依赖](plugins/bottack/skills/lark-issue-tracker/SKILL.md#判断并回写前置任务)。
 2. 配置保存到项目 `.bottack/models.json` 的 `issueTracker`。默认 `provider` 为 `none`，启用后为 `lark-base`。缺少必要信息时报告未完成，角色分工可独立完成。
-3. 协调者按[任务状态表](plugins/bottack/skills/lark-issue-tracker/references/delivery.md#按状态接续)接续任务。所有进展发到原记录评论区，有负责人时先提及。校验录屏直接上传到原记录附件列。
+3. 协调者按[任务状态表](plugins/bottack/skills/lark-issue-tracker/references/delivery.md#按状态接续)接续任务。所有进展发到原记录评论区，有负责人时先提及。进入待评审后，协调者自动分派独立评审，通过后立即启动功能验证。两项通过后，按[交付前检查](plugins/bottack/skills/lark-issue-tracker/references/delivery-check.md)补传所需附件并发布验收报告，再转为待验收。
+
+功能任务提交录屏，结构变化附高清架构图及评论简图。无运行场景的文档任务按验收要求提供证据。旧项目可沿用已核实的录屏附件列。同一记录、同一版本的同类报告只发一次。
 4. 工具、依赖、验证、权限、远端写入或业务决定使任务无法继续时，先在授权内修复。最终阻塞统一保存交接，并在飞书可用且有授权时通过原记录评论发送交接，单独更新 `blocked` 状态。评论与提及分别按授权执行，完成交接后结束本次任务运行。
 
 需求操作通过技能内的 `lark_bot.py` 固定使用机器人身份。需要已安装的 `lark-cli` 及 `lark-base`、`lark-drive`、`lark-shared`，查询人员时还需 `lark-contact`。重置不修改飞书平台权限，不发布测试评论。字段和授权说明见 [需求管理配置](plugins/bottack/skills/lark-issue-tracker/references/configuration.md)。

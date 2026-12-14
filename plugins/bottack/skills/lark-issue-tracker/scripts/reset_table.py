@@ -26,7 +26,7 @@ def schema(table):
         "priority": select(UI["priorities"]),
         "details": dict(type="text"),
         "acceptance": dict(type="text"),
-        "recordings": dict(type="attachment"),
+        "attachments": dict(type="attachment"),
         "dependencies": dict(type="link", link_table=table, bidirectional=False),
     }
     return {key: dict(name=name, **specs[key]) for key, name in UI["fields"].items()}
@@ -65,26 +65,38 @@ def matches(field, target):
     return True
 
 
-def inspect(tracker):
+def inspect(tracker, attachments_only=False):
     fields = unpack(call(tracker, "+field-list"), "fields")
     identifiers = [field["field_id"] for field in fields]
     if not fields or not all(identifiers) or len(set(identifiers)) != len(fields):
         raise ValueError("Invalid field list")
+    targets = schema(tracker["tableId"])
+    attachment = targets["attachments"]
+    candidates = [f for f in fields if f["name"] in (UI["legacyAttachmentName"], attachment["name"])]
+    if len(candidates) > 1:
+        raise ValueError("Conflicting attachment columns; reconcile their files before resetting")
+    if attachments_only:
+        if not candidates or candidates[0]["type"] != "attachment":
+            raise ValueError("Expected an existing attachment column")
+        ident = candidates[0]["field_id"]
+        updates = {} if matches(candidates[0], attachment) else {ident: attachment}
+        return {"attachments": ident}, {}, updates, []
+
     primary = [f for f in fields if f.get("is_primary") is True]
-    if not primary and not any("is_primary" in f for f in fields):
-        primary = fields[:1]
     if len(primary) != 1:
         raise ValueError("Cannot identify the primary field")
-
     title = primary[0]
-    targets = schema(tracker["tableId"])
     title_spec = targets.pop("title")
-    update = None if matches(title, title_spec) else title_spec
+    update = {} if matches(title, title_spec) else {title["field_id"]: title_spec}
     ids = {"title": title["field_id"]}
     delete = {}
     names = {spec["name"]: key for key, spec in targets.items()}
     for field in fields:
         if field is title:
+            continue
+        if field["name"] == UI["legacyAttachmentName"] and field["type"] == "attachment":
+            ids["attachments"] = field["field_id"]
+            update[field["field_id"]] = targets.pop("attachments")
             continue
         key = names.get(field["name"])
         if key in targets and matches(field, targets[key]):
@@ -95,7 +107,20 @@ def inspect(tracker):
     return ids, delete, update, list(targets.values())
 
 
-def reset(path, apply):
+def save(path, original, config):
+    if path.read_bytes() != original:
+        raise ValueError("Project configuration changed during reset")
+    if config != json.loads(original):
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
+                                         delete=False) as output:
+            json.dump(config, output, ensure_ascii=False, indent=2)
+            output.write("\n")
+        Path(output.name).replace(path)
+    if json.loads(path.read_bytes()) != config:
+        raise ValueError("Saved configuration verification failed")
+
+
+def reset(path, apply, attachments_only=False):
     original = path.read_bytes()
     config = json.loads(original)
     tracker = config["issueTracker"]
@@ -105,9 +130,10 @@ def reset(path, apply):
     view = call(tracker, "+view-get", "--view-id", tracker["viewId"])
     if view.get("view", view).get("view_id") != tracker["viewId"]:
         raise ValueError("Cannot verify the configured view")
-    ids, delete, update, create = inspect(tracker)
-    print(json.dumps(dict(table=tracker["tableId"], enable=OPERATIONS,
-                          primary=ids["title"], delete=delete, update=update,
+    ids, delete, update, create = inspect(tracker, attachments_only)
+    enabled = () if attachments_only else OPERATIONS
+    print(json.dumps(dict(table=tracker["tableId"], enable=enabled,
+                          primary=ids.get("title"), delete=delete, update=update,
                           create=create), ensure_ascii=False), flush=True)
     if not apply:
         return
@@ -121,15 +147,23 @@ def reset(path, apply):
             remaining = unpack(call(tracker, "+field-list"), "fields")
             if not remaining or any(field["field_id"] == ident for field in remaining):
                 raise
-    if update:
-        call(tracker, "+field-update", "--field-id", ids["title"],
-             "--json", json.dumps(update), "--yes")
+    for ident, definition in update.items():
+        call(tracker, "+field-update", "--field-id", ident,
+             "--json", json.dumps(definition), "--yes")
     if create:
         call(tracker, "+field-create", "--json", json.dumps(create))
     for delay in (0, 1, 2, 4):
         time.sleep(delay)
-        verified, extra, pending, missing = inspect(tracker)
-        if not (extra or pending or missing) and verified["title"] == ids["title"]:
+        verified, extra, pending, missing = inspect(tracker, attachments_only)
+        if attachments_only:
+            if verified.get("attachments") == ids["attachments"] and ids["attachments"] not in pending:
+                fields = tracker.setdefault("fields", {})
+                fields.pop("recordings", None)
+                fields["attachments"] = ids["attachments"]
+                save(path, original, config)
+                print(json.dumps({"verified": {"attachments": ids["attachments"]}}))
+                return
+        elif not (extra or pending or missing) and all(verified.get(k) == v for k, v in ids.items()):
             break
     else:
         raise ValueError("Field verification failed: table does not match the template")
@@ -142,27 +176,20 @@ def reset(path, apply):
         "Stop on cancellation, revoked permission, unresolved blockers or status conflict.")
     tracker["acceptanceRule"] = tracker.get("acceptanceRule") or (
         "Require successful review and acceptance before completion.")
-    if path.read_bytes() != original:
-        raise ValueError("Project configuration changed during reset")
-    if config != json.loads(original):
-        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
-                                         delete=False) as output:
-            json.dump(config, output, ensure_ascii=False, indent=2)
-            output.write("\n")
-        Path(output.name).replace(path)
-    if json.loads(path.read_bytes()) != config:
-        raise ValueError("Saved configuration verification failed")
+    save(path, original, config)
     print(json.dumps(dict(verified=verified, enabled=OPERATIONS)))
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", type=Path, default=Path.cwd())
+    parser.add_argument("--attachments-only", action="store_true",
+                        help="Rename the existing recording column in place without resetting the table")
     parser.add_argument("--apply", action="store_true",
                         help="Delete extra and mismatched fields with their data and enable all four operations")
     args = parser.parse_args()
     try:
-        reset(args.project / ".bottack/models.json", args.apply)
+        reset(args.project / ".bottack/models.json", args.apply, args.attachments_only)
     except subprocess.CalledProcessError as error:
         return error.returncode
     except (OSError, ValueError, KeyError, TypeError) as error:

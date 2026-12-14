@@ -27,6 +27,8 @@ description: 按项目角色分工调用 Codex 或 Claude Code，协调工程任
 
 `issueTracker.provider` 为 `lark-base`，或用户要求处理飞书需求时，完整读取 [lark-issue-tracker](../lark-issue-tracker/SKILL.md)。确定授权范围内的记录，读取需求、验收条件、依赖和相关讨论。自动化调用先核对未完成交接，再选择可执行任务。只读查询不更新记录或启动实现。
 
+涉及代码交付时，领取前按[项目仓库授权](references/repository.md)检查本次操作和目标仓库。将有效授权及分支范围传入简报。
+
 关联飞书需求时，按[任务状态表](../lark-issue-tracker/references/delivery.md#按状态接续)接续当前阶段。实施前必须确认任务已处于进行中。评审和验收沿用当前状态。
 
 按任务选择执行方式：

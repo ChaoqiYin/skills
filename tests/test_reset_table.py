@@ -19,6 +19,7 @@ class TableResetTests(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.path = Path(folder.name) / "models.json"
         config = json.loads((PLUGIN / "models.json").read_text())
+        config["repository"]["authorization"]["commit"] = True
         tracker = config["issueTracker"]
         tracker.update(provider="lark-base", url="https://example.org", baseToken="base",
                        tableId="tblDemo", viewId="vewDemo")
@@ -60,6 +61,7 @@ class TableResetTests(unittest.TestCase):
     def test_reset_and_repeat(self):
         reset.reset(self.path, True)
         saved = self.path.read_bytes()
+        self.assertEqual(json.loads(saved)["repository"], json.loads(self.original)["repository"])
         t = json.loads(saved)["issueTracker"]
         self.assertEqual(len(set(t["fields"].values())), 8)
         self.assertEqual(t["fields"]["status"], "fldStatus")

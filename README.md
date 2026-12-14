@@ -81,13 +81,19 @@ codex plugin add bottack@chaoqiyin-skills
 
 例如，`coordinator` 使用 Codex，`implementation` 使用 Claude Code，`review` 使用 Codex。`candidates` 列表至少两项，每项启动独立会话，可以使用相同或不同工具。
 
-模板和项目配置保存工具命令、角色映射及可选的 `verification`、`issueTracker`，模型沿用本地设置。可使用 PATH 中的命令、绝对路径或用户已有的启动器。格式见 [角色与工具配置](plugins/bottack/skills/bot-mode/references/agents.md)。
+模板和项目配置保存工具命令、角色映射及可选的 `repository`、`verification`、`issueTracker`，模型沿用本地设置。可使用 PATH 中的命令、绝对路径或用户已有的启动器。格式见 [角色与工具配置](plugins/bottack/skills/bot-mode/references/agents.md)。
 
 初始化检查命令版本、帮助及必要的进程能力。真实调用是否成功，在执行任务后单独报告。重复初始化保留已确认分工，调整一个角色时保留其他设置。已有项目指令文件会补充配置引用。
 
 插件根目录的 `models.json` 提供初始化建议。已有项目配置优先保留，插件更新不会改变项目分工。`bot-mode` 派工时只读取项目配置。
 
 用户仅为本次任务更换角色工具时，调整随简报传递并优先于项目配置。持久修改通过 `setup-bot` 保存。
+
+## 项目仓库授权
+
+初始化时选择是否允许自动交付任务分支。开启后，检查通过的代码任务可自动提交、推送独立分支并创建或更新合并请求。禁止自动合并、强推、直推主分支或受保护分支及自动部署。
+
+旧项目可直接请求“使用 `setup-bot` 开启当前项目的任务分支自动交付”。也可以只允许本地提交，或关闭自动交付。选择保存在 `.bottack/models.json` 的 `repository.authorization` 中，不需要改项目指令或重置飞书。未配置的操作默认关闭。详见[项目仓库授权](plugins/bottack/skills/bot-mode/references/repository.md)。
 
 ## 项目验证技能
 

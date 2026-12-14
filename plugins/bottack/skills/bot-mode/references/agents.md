@@ -10,7 +10,7 @@
 
 ## 文件结构
 
-配置包含 `version`、`tools`、`roles` 和可选的 `verification`、`issueTracker`，与模板结构相同。角色键和职责见 [角色定义](roles.md)。
+配置包含 `version`、`tools`、`roles` 和可选的 `repository`、`verification`、`issueTracker`，与模板结构相同。角色键和职责见 [角色定义](roles.md)。
 
 字段定义如下：
 
@@ -20,6 +20,7 @@
 | `tools` | 定义角色引用的工具，支持 `codex` 和 `claude` |
 | `tools.<tool>.command` | 非空字符串数组，表示可执行文件及固定启动参数 |
 | `roles` | 按 [角色定义](roles.md) 填写的完整工具映射 |
+| `repository.authorization` | [项目仓库授权](repository.md)，缺失时无持久授权 |
 | `verification.skillPath` | 项目验证技能相对项目根目录的路径，未配置时为 `null` |
 | `issueTracker` | 飞书需求管理配置，字段见 [需求管理配置](../../lark-issue-tracker/references/configuration.md) |
 

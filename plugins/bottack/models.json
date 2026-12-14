@@ -17,6 +17,18 @@
     "review": "codex",
     "verification": "claude"
   },
+  "repository": {
+    "authorization": {
+      "commit": false,
+      "push": false,
+      "createPullRequest": false,
+      "updatePullRequest": false,
+      "merge": false,
+      "forcePush": false,
+      "pushProtectedBranch": false,
+      "deploy": false
+    }
+  },
   "verification": {
     "skillPath": null
   },

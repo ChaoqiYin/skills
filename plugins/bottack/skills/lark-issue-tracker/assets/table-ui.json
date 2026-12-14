@@ -5,9 +5,9 @@
     "status": "任务状态",
     "assignee": "负责人",
     "priority": "优先级",
-    "progress": "最新进展",
     "details": "需求详情",
-    "dependencies": "前置任务"
+    "dependencies": "前置任务",
+    "recordings": "校验录屏"
   },
   "states": {
     "pending": "待处理",

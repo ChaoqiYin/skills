@@ -129,6 +129,9 @@ def validate(document):
         document["task"]["url"] or document["task"]["recordId"]
     ) and document["remoteOperations"]["resumeRecord"]["status"] == "not_required":
         raise HandoffError("A resolved linked task must retain its remote resume intent")
+    if (document["status"] == "resolved" and document["resumeState"] == "unknown"
+            and (document["task"]["url"] or document["task"]["recordId"])):
+        raise HandoffError("Verify the pre-block state before resolving a linked task")
     if document["category"] == "business_decision" and document["decision"] is None:
         raise HandoffError("A business decision requires its decision details")
     for name, operation in document["remoteOperations"].items():
@@ -223,9 +226,7 @@ def initialize(arguments, directory):
     linked = bool(arguments.record_url or arguments.record_id)
     operations = {}
     for name in SCHEMA["properties"]["remoteOperations"]["properties"]:
-        required = linked and name in {"blockRecord", "comment"}
-        if linked and name == "mention" and arguments.category == "business_decision":
-            required = True
+        required = linked and name in {"blockRecord", "comment", "mention"}
         operations[name] = {
             "status": "pending" if required else "not_required",
             "id": None,
@@ -300,6 +301,9 @@ def update(arguments, directory):
             raise HandoffError("Revision conflict: read the latest handoff and reconcile before writing")
         if any(document[name] != current[name] for name in ("createdAt", "issueKey", "blockerKey")):
             raise HandoffError("Handoff identity and creation time cannot change")
+        if current["resumeState"] != "unknown" and current["resumeState"] != document["resumeState"]:
+            if len(document["evidence"]) <= len(current["evidence"]):
+                raise HandoffError("Correcting the resume state requires new evidence")
         if document["task"]["id"] != current["task"]["id"]:
             raise HandoffError("The task identity cannot change")
         for name in ("baseToken", "tableId", "recordId"):
@@ -385,7 +389,7 @@ def parser():
         initialize_command.add_argument("--" + flag, action="append", default=[])
     for flag in ("task-number", "record-url", "base-token", "table-id", "record-id"):
         initialize_command.add_argument("--" + flag)
-    initialize_command.add_argument("--resume-state", choices=SCHEMA["properties"]["resumeState"]["enum"], default="in_progress")
+    initialize_command.add_argument("--resume-state", choices=SCHEMA["properties"]["resumeState"]["enum"], default="unknown")
     read_command = actions.add_parser("read", help="Read one validated handoff")
     read_command.add_argument("--blocker-key", required=True)
     list_command = actions.add_parser("list", help="List open handoffs and unfinished remote operations")

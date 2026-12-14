@@ -33,9 +33,9 @@
       "status": null,
       "assignee": null,
       "priority": null,
-      "progress": null,
       "details": null,
-      "dependencies": null
+      "dependencies": null,
+      "recordings": null
     },
     "states": {
       "pending": null,

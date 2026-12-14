@@ -161,6 +161,7 @@
     },
     "resumeState": {
       "enum": [
+        "unknown",
         "pending",
         "ready",
         "in_progress",

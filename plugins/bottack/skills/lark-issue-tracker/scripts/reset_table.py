@@ -24,8 +24,8 @@ def schema(table):
         "status": select(UI["states"].values()),
         "assignee": dict(type="user", multiple=False),
         "priority": select(UI["priorities"]),
-        "progress": dict(type="text"),
         "details": dict(type="text"),
+        "recordings": dict(type="attachment"),
         "dependencies": dict(type="link", link_table=table, bidirectional=True,
                              bidirectional_link_field_name=UI["reverse"]),
     }

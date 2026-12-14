@@ -45,19 +45,19 @@
 | `failed` | 已确认失败，保存原因 |
 | `unknown` | 超时或响应无法确认，保存原因，先核对远端再重试 |
 | `not_authorized` | 缺少已有授权，保存具体缺口，不能自行执行 |
-| `not_required` | 该操作不适用，例如技术故障不需要提及业务决定人 |
+| `not_required` | 该操作不适用，例如已确认任务无负责人且无需提及其他人员 |
 
-初始化中的 `pending` 只表示待处理，不代表已获得授权。无对应授权时先记为 `not_authorized`。没有关联远端记录时，远端操作默认为 `not_required`。
+关联记录的提及操作初始为 `pending`。确认没有负责人且无需提及其他人员后改为 `not_required`。初始化中的 `pending` 只表示待处理，不代表已获得授权。无对应授权时先记为 `not_authorized`。没有关联远端记录时，远端操作默认为 `not_required`。
 
 ## 创建交接
 
-准备问题证据和已尝试操作后调用：
+关联飞书时，先将阻塞前核实的逻辑状态传给 `--resume-state`。无法确认时用 `unknown` 保存本地交接。核对原记录、评论或状态历史后补齐，才能解除阻塞。更正已有状态时追加证据。未关联飞书时可省略该参数。
 
 ```bash
 python3 "$tracker_skill_directory/scripts/handoff.py" init \
 	--project-root "$project_root" \
 	--task-id "$task_id" --run-id "$run_id" --issue-key "$issue_key" \
-	--phase verification --category verification \
+	--phase verification --category verification --resume-state "$resume_state" \
 	--summary "$problem_summary" --evidence "$evidence_path" \
 	--attempt "$attempted_action" --attempt-result "$attempt_result" \
 	--condition "$resume_condition" --next-step "$next_step" \

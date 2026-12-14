@@ -63,7 +63,10 @@ class TableResetTests(unittest.TestCase):
         t = json.loads(saved)["issueTracker"]
         self.assertEqual(len(set(t["fields"].values())), 8)
         self.assertEqual(t["fields"]["status"], "fldStatus")
-        self.assertEqual(self.fields[t["fields"]["progress"]]["type"], "text")
+        self.assertNotIn("progress", t["fields"])
+        self.assertEqual(self.fields[t["fields"]["recordings"]]["type"], "attachment")
+        self.assertEqual(set(t["fields"]), set(reset.UI["fields"]))
+        self.assertEqual(set(t["fields"]), set(json.loads(self.original)["issueTracker"]["fields"]))
         self.assertTrue(self.fields[t["fields"]["dependencies"]]["bidirectional"])
         self.assertEqual(self.fields["fldExtra"]["name"], "Other")
         self.assertEqual(len(t["states"]), 8)
@@ -73,6 +76,23 @@ class TableResetTests(unittest.TestCase):
         reset.reset(self.path, True)
         self.assertEqual(self.path.read_bytes(), saved)
         self.assertEqual(self.writes, ["+field-update", "+field-create"])
+
+    def test_legacy_progress_field_is_preserved_but_unmapped(self):
+        config = json.loads(self.original)
+        config["issueTracker"]["fields"]["progress"] = "fldLegacy"
+        self.path.write_text(json.dumps(config))
+        legacy = dict(name="Legacy progress", type="text")
+        self.fields["fldLegacy"] = legacy.copy()
+        reset.reset(self.path, True)
+        self.assertEqual(self.fields["fldLegacy"], legacy)
+        self.assertNotIn("progress", json.loads(self.path.read_bytes())["issueTracker"]["fields"])
+
+    def test_existing_recording_column_is_reused(self):
+        self.fields["fldVideo"] = dict(name=reset.UI["fields"]["recordings"], type="attachment")
+        reset.reset(self.path, True)
+        fields = json.loads(self.path.read_bytes())["issueTracker"]["fields"]
+        self.assertEqual(fields["recordings"], "fldVideo")
+        self.assertEqual(self.writes.count("+field-update"), 1)
 
     def test_partial_failure(self):
         def fail(tracker, command, *args):

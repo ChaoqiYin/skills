@@ -62,14 +62,16 @@ codex plugin add bottack@chaoqiyin-skills
 
 | 技能 | 功能 |
 |---|---|
+| [autonomous-execution](plugins/bottack/skills/autonomous-execution/SKILL.md) | 协调者和执行角色共用的决策规则，说明何时自行处理、核对授权或报告阻塞 |
 | [architect](plugins/bottack/skills/architect/SKILL.md) | 设计接口、数据结构和状态归属，并核对实现偏差 |
 | [how](plugins/bottack/skills/how/SKILL.md) | 从代码解释入口、调用链、数据流和失败分支 |
 | [why](plugins/bottack/skills/why/SKILL.md) | 从提交、讨论和需求记录查证设计依据 |
+| [verification-video](plugins/bottack/skills/verification-video/SKILL.md) | 指导项目录屏，给原片添加中文字幕和高亮，抽帧检查成片 |
 | [create-verification-skill](plugins/bottack/skills/create-verification-skill/SKILL.md) | 生成项目验证技能及功能索引，运行证明后登记路径 |
 | [interrogate](plugins/bottack/skills/interrogate/SKILL.md) | 使用独立 `review` 会话检查改动，核实问题后报告 |
 | [arena](plugins/bottack/skills/arena/SKILL.md) | 获取独立 `candidates` 方案，交给 `judge` 比较并整合验证 |
 | [swarm](plugins/bottack/skills/swarm/SKILL.md) | 按范围并行分工或竞速，检查每项产物及整合结果 |
-| [show-me-your-work](plugins/bottack/skills/show-me-your-work/SKILL.md) | 追加决策日志，关联证据，并由独立 `review` 复核 |
+| [show-me-your-work](plugins/bottack/skills/show-me-your-work/SKILL.md) | 追加决策日志，关联证据，按需复用独立评审结果 |
 
 单独调用辅助技能时，保留其流程和阶段。需要组织多个会话时，只交接一次 `coordinator`；已分配角色的会话只执行本次简报，不重新启动完整任务。
 
@@ -99,8 +101,8 @@ codex plugin add bottack@chaoqiyin-skills
 
 1. 使用 `setup-bot` 启用需求管理并提供任务表链接。它解析资源 ID，按[标准重置说明](plugins/bottack/skills/lark-issue-tracker/references/configuration.md#标准重置)重置八个任务字段和状态选项，核验后开启自动执行、更新记录、评论和提及。重置可能影响已有字段值，请先备份。
 2. 配置保存到项目 `.bottack/models.json` 的 `issueTracker`。默认 `provider` 为 `none`，启用后为 `lark-base`。缺少必要信息时报告未完成，角色分工可独立完成。
-3. `bot-mode` 关联需求后，由 `coordinator` 按授权更新进展。交付进入评审或验收阶段，满足项目验收规则后才标记完成。
-4. 工具、依赖、验证、权限、远端写入或业务决定使任务无法继续时，先在授权内修复。最终阻塞统一保存交接，并在飞书可用且有授权时写回原需求及 `blocked` 状态。评论与提及分别按授权执行，完成交接后结束本次任务运行。
+3. 协调者按[任务状态表](plugins/bottack/skills/lark-issue-tracker/references/delivery.md#按状态接续)接续任务。所有进展发到原记录评论区，有负责人时先提及。校验录屏直接上传到原记录附件列。
+4. 工具、依赖、验证、权限、远端写入或业务决定使任务无法继续时，先在授权内修复。最终阻塞统一保存交接，并在飞书可用且有授权时通过原记录评论发送交接，单独更新 `blocked` 状态。评论与提及分别按授权执行，完成交接后结束本次任务运行。
 
 需求操作通过技能内的 `lark_bot.py` 固定使用机器人身份。需要已安装的 `lark-cli` 及 `lark-base`、`lark-drive`、`lark-shared`，查询人员时还需 `lark-contact`。重置不修改飞书平台权限，不发布测试评论。字段和授权说明见 [需求管理配置](plugins/bottack/skills/lark-issue-tracker/references/configuration.md)。
 

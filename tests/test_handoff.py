@@ -85,6 +85,25 @@ class HandoffTests(unittest.TestCase):
         distinct = self.successful(self.invoke("init", *self.init_arguments("--issue-key", "tool-launch")))
         self.assertNotEqual(distinct["handoff"]["blockerKey"], document["blockerKey"])
 
+    def test_unknown_stage_preserves_handoff_without_assuming_implementation(self):
+        path, doc = self.create("--record-id", "record-1")
+        self.assertEqual(doc["resumeState"], "unknown")
+        self.assertEqual(doc["remoteOperations"]["mention"]["status"], "pending")
+        doc["resumeConditions"][0].update(status="met", evidence=["health.log"])
+        doc["status"] = "resolved"
+        self.rejected(self.write(doc))
+        doc["resumeState"] = "in_review"
+        doc["evidence"].append("review.json")
+        self.successful(self.write(doc))
+        self.assertEqual(json.loads(path.read_text())["resumeState"], "in_review")
+
+    def test_stage_change_needs_evidence(self):
+        _, doc = self.create("--record-id", "record-1", "--resume-state", "awaiting_acceptance")
+        doc["resumeState"] = "in_progress"
+        self.rejected(self.write(doc))
+        doc["evidence"].append("history.json")
+        self.successful(self.write(doc))
+
     def test_read_only_commands_do_not_create_directories(self):
         self.assertEqual(self.listing(), [])
         self.rejected(self.invoke("read", "--project-root", str(self.root), "--blocker-key", "blk_" + "0" * 24))
@@ -152,7 +171,7 @@ class HandoffTests(unittest.TestCase):
                 self.assertEqual(path.read_bytes(), before)
 
     def test_resolution_requires_proof_and_keeps_unfinished_remote_operations_visible(self):
-        path, document = self.create("--record-url", "https://example.invalid/base/test?record=record-1")
+        path, document = self.create("--resume-state", "in_review", "--record-url", "https://example.invalid/base/test?record=record-1")
         document["status"] = "resolved"
         self.rejected(self.write(document))
         document["resumeConditions"][0]["status"] = "met"
@@ -164,7 +183,7 @@ class HandoffTests(unittest.TestCase):
         self.assertEqual(items[0]["status"], "resolved")
         self.assertIn("blockRecord", items[0]["pendingOperations"])
         document = json.loads(path.read_text())
-        for name in ("blockRecord", "comment", "resumeRecord"):
+        for name in ("blockRecord", "comment", "mention", "resumeRecord"):
             document["remoteOperations"][name] = {
                 "status": "succeeded", "id": "remote-" + name,
                 "error": None, "evidence": ["evidence/" + name + ".json"],
@@ -227,8 +246,8 @@ class HandoffTests(unittest.TestCase):
         self.assertEqual(path.read_bytes(), before)
 
     def test_resolving_a_linked_task_atomically_preserves_resume_work_without_authorization(self):
-        path, document = self.create("--record-id", "record-1")
-        for name in ("blockRecord", "comment"):
+        path, document = self.create("--record-id", "record-1", "--resume-state", "awaiting_acceptance")
+        for name in ("blockRecord", "comment", "mention"):
             document["remoteOperations"][name].update(
                 status="succeeded", id=name + "-1", evidence=["evidence/" + name + ".json"],
             )
@@ -236,6 +255,7 @@ class HandoffTests(unittest.TestCase):
         document["status"] = "resolved"
         self.successful(self.write(document))
         actual = json.loads(path.read_text())
+        self.assertEqual(actual["resumeState"], "awaiting_acceptance")
         self.assertEqual(actual["remoteOperations"]["resumeRecord"]["status"], "pending")
         self.assertEqual(self.listing()[0]["pendingOperations"], ["resumeRecord"])
         actual["remoteOperations"]["resumeRecord"].update(

@@ -32,7 +32,9 @@ python3 "$tracker_skill_directory/scripts/reset_table.py" --project "$project_ro
 python3 "$tracker_skill_directory/scripts/reset_table.py" --project "$project_root" --apply
 ```
 
-[任务表界面定义](../assets/table-ui.json)给出字段名和选项。任务编号为自动编号，任务标题、最新进展和需求详情为独立文本列，负责人为单人，任务状态与优先级为单选，前置任务双向关联本表，反向列为后续任务。状态按定义中的八个逻辑键映射。
+[任务表界面定义](../assets/table-ui.json)给出字段名和选项。任务编号为自动编号，任务标题和需求详情为独立文本列，负责人为单人，任务状态与优先级为单选，前置任务双向关联本表，反向列为后续任务。校验录屏为独立附件列，`fields.recordings` 保存该列的真实字段 ID，可追加多个视频文件。状态按定义中的八个逻辑键映射。
+
+进展只通过原记录评论发送。忽略旧配置中的 `fields.progress`，重置成功后移除该映射，保留原列和历史数据。
 
 优先按已配置的字段 ID 定位，未映射时匹配标准名称。标准列缺失时创建，定义有差异时整列更新，保留无关列。转换类型和替换选项可能导致已有值丢失，重要数据应先备份。飞书可能拒绝类型转换或部分写入，失败后重新预览核对实际结果，脚本不回滚远端变更。
 
@@ -48,8 +50,8 @@ python3 "$tracker_skill_directory/scripts/reset_table.py" --project "$project_ro
 | `scope` | 可落实到记录或筛选条件的任务范围 |
 | `stopConditions` | 自动执行停止的条件和限制 |
 | `execute` | 是否允许执行任务 |
-| `updateRecords` | 是否允许创建记录及更新状态、详情和进展 |
-| `comment` | 是否允许发布或回复记录评论 |
+| `updateRecords` | 是否允许创建记录及更新状态、需求详情及追加校验录屏附件 |
+| `comment` | 是否允许发送进展评论或回复记录评论 |
 | `mention` | 是否允许在记录评论中提及责任人 |
 
 四项操作默认 `false`，来源、范围和停止条件默认 `null`。应用标准重置时按上述授权写入，不根据表格访问权推断授权。当前请求已明确授权的操作可用于本次任务，并随简报传递。持久授权变更才写入配置。范围无法判定时先报告缺口。

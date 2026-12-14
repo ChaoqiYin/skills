@@ -1,0 +1,3 @@
+interface:
+  display_name: "校验录屏"
+  short_description: "录制项目校验过程，添加中文字幕和重点标记，抽帧检查交付视频"

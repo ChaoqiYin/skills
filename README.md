@@ -97,12 +97,12 @@ codex plugin add bottack@chaoqiyin-skills
 
 [lark-issue-tracker](plugins/bottack/skills/lark-issue-tracker/SKILL.md) 使用现有多维表格记录需求、状态、依赖和交付证据，通过记录评论讨论问题。
 
-1. 使用 `setup-bot` 启用需求管理并提供任务表链接。它解析资源 ID，映射现有字段和状态，记录已有授权及业务决定权限。
+1. 使用 `setup-bot` 启用需求管理并提供任务表链接。它解析资源 ID，按[标准重置说明](plugins/bottack/skills/lark-issue-tracker/references/configuration.md#标准重置)重置八个任务字段和状态选项，核验后开启自动执行、更新记录、评论和提及。重置可能影响已有字段值，请先备份。
 2. 配置保存到项目 `.bottack/models.json` 的 `issueTracker`。默认 `provider` 为 `none`，启用后为 `lark-base`。缺少必要信息时报告未完成，角色分工可独立完成。
 3. `bot-mode` 关联需求后，由 `coordinator` 按授权更新进展。交付进入评审或验收阶段，满足项目验收规则后才标记完成。
 4. 工具、依赖、验证、权限、远端写入或业务决定使任务无法继续时，先在授权内修复。最终阻塞统一保存交接，并在飞书可用且有授权时写回原需求及 `blocked` 状态。评论与提及分别按授权执行，完成交接后结束本次任务运行。
 
-需求操作通过技能内的 `lark_bot.py` 固定使用机器人身份。需要已安装的 `lark-cli` 及 `lark-base`、`lark-drive`、`lark-shared`，查询人员时还需 `lark-contact`。初始化只核验读取能力，不发布测试评论。字段和授权说明见 [需求管理配置](plugins/bottack/skills/lark-issue-tracker/references/configuration.md)。
+需求操作通过技能内的 `lark_bot.py` 固定使用机器人身份。需要已安装的 `lark-cli` 及 `lark-base`、`lark-drive`、`lark-shared`，查询人员时还需 `lark-contact`。重置不修改飞书平台权限，不发布测试评论。字段和授权说明见 [需求管理配置](plugins/bottack/skills/lark-issue-tracker/references/configuration.md)。
 
 ## 阻塞交接
 

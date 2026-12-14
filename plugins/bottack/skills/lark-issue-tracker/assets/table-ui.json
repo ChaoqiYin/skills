@@ -1,0 +1,24 @@
+{
+  "fields": {
+    "number": "任务编号",
+    "title": "任务标题",
+    "status": "任务状态",
+    "assignee": "负责人",
+    "priority": "优先级",
+    "progress": "最新进展",
+    "details": "需求详情",
+    "dependencies": "前置任务"
+  },
+  "states": {
+    "pending": "待处理",
+    "ready": "待执行",
+    "in_progress": "进行中",
+    "blocked": "已阻塞",
+    "in_review": "待评审",
+    "awaiting_acceptance": "待验收",
+    "done": "已完成",
+    "cancelled": "已取消"
+  },
+  "priorities": ["紧急", "高", "中", "低"],
+  "reverse": "后续任务"
+}

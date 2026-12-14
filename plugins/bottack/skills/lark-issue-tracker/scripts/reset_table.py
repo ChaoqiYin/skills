@@ -25,11 +25,11 @@ def schema(table):
         "assignee": dict(type="user", multiple=False),
         "priority": select(UI["priorities"]),
         "details": dict(type="text"),
+        "acceptance": dict(type="text"),
         "recordings": dict(type="attachment"),
-        "dependencies": dict(type="link", link_table=table, bidirectional=True,
-                             bidirectional_link_field_name=UI["reverse"]),
+        "dependencies": dict(type="link", link_table=table, bidirectional=False),
     }
-    return {key: dict(name=UI["fields"][key], **spec) for key, spec in specs.items()}
+    return {key: dict(name=name, **specs[key]) for key, name in UI["fields"].items()}
 
 
 def call(tracker, command, *args):
@@ -56,12 +56,10 @@ def matches(field, target):
         value = field.get(key)
         if key == "options":
             value = [{"name": item["name"]} for item in value or []]
-        elif key == "multiple" and value is None:
+        elif key in {"multiple", "bidirectional"} and value is None:
             value = False
         elif key == "link_table" and isinstance(value, dict):
             value = value.get("table_id")
-        elif key == "bidirectional_link_field_name" and value is None:
-            continue
         if value != expected:
             return False
     return True
@@ -69,27 +67,32 @@ def matches(field, target):
 
 def inspect(tracker):
     fields = unpack(call(tracker, "+field-list"), "fields")
-    by_id = {field["field_id"]: field for field in fields}
-    by_name = {field["name"]: field for field in fields}
-    if len(fields) != len(by_id) or len(fields) != len(by_name) or not all(by_id):
-        raise ValueError("Invalid or ambiguous field list")
-    ids, changes = {}, {}
-    for key, target in schema(tracker["tableId"]).items():
-        mapped = by_id.get(tracker.get("fields", {}).get(key))
-        named = by_name.get(target["name"])
-        if mapped and named and mapped != named:
-            raise ValueError(f"Conflicting field mapping: {key}")
-        field = named or mapped
-        if not field:
-            changes[key] = target
+    identifiers = [field["field_id"] for field in fields]
+    if not fields or not all(identifiers) or len(set(identifiers)) != len(fields):
+        raise ValueError("Invalid field list")
+    primary = [f for f in fields if f.get("is_primary") is True]
+    if not primary and not any("is_primary" in f for f in fields):
+        primary = fields[:1]
+    if len(primary) != 1:
+        raise ValueError("Cannot identify the primary field")
+
+    title = primary[0]
+    targets = schema(tracker["tableId"])
+    title_spec = targets.pop("title")
+    update = None if matches(title, title_spec) else title_spec
+    ids = {"title": title["field_id"]}
+    delete = {}
+    names = {spec["name"]: key for key, spec in targets.items()}
+    for field in fields:
+        if field is title:
             continue
-        ident = field["field_id"]
-        if ident in ids.values():
-            raise ValueError(f"Shared field mapping: {key}")
-        ids[key] = ident
-        if not matches(field, target):
-            changes[key] = target
-    return ids, changes
+        key = names.get(field["name"])
+        if key in targets and matches(field, targets[key]):
+            ids[key] = field["field_id"]
+            del targets[key]
+        else:
+            delete[field["field_id"]] = field["name"]
+    return ids, delete, update, list(targets.values())
 
 
 def reset(path, apply):
@@ -102,32 +105,34 @@ def reset(path, apply):
     view = call(tracker, "+view-get", "--view-id", tracker["viewId"])
     if view.get("view", view).get("view_id") != tracker["viewId"]:
         raise ValueError("Cannot verify the configured view")
-    ids, changes = inspect(tracker)
+    ids, delete, update, create = inspect(tracker)
     print(json.dumps(dict(table=tracker["tableId"], enable=OPERATIONS,
-                          create=[k for k in changes if k not in ids],
-                          update={k: ids[k] for k in changes if k in ids},
-                          definitions=changes), ensure_ascii=False), flush=True)
+                          primary=ids["title"], delete=delete, update=update,
+                          create=create), ensure_ascii=False), flush=True)
     if not apply:
         return
-    for key, target in changes.items():
-        if key in ids:
-            current = call(tracker, "+field-get", "--field-id", ids[key])
-            field = current.get("field", current)
-            if field["field_id"] != ids[key]:
-                raise ValueError(f"Unexpected field: {key}")
-            if not matches(field, target):
-                call(tracker, "+field-update", "--field-id", ids[key],
-                     "--json", json.dumps(target), "--yes")
-    missing = [spec for key, spec in changes.items() if key not in ids]
-    if missing:
-        call(tracker, "+field-create", "--json", json.dumps(missing))
+    if path.read_bytes() != original:
+        raise ValueError("Project configuration changed before reset")
+    for ident in delete:
+        try:
+            call(tracker, "+field-delete", "--field-id", ident, "--yes")
+        except subprocess.CalledProcessError:
+            # Deleting a two-way link can remove its reciprocal field as well.
+            remaining = unpack(call(tracker, "+field-list"), "fields")
+            if not remaining or any(field["field_id"] == ident for field in remaining):
+                raise
+    if update:
+        call(tracker, "+field-update", "--field-id", ids["title"],
+             "--json", json.dumps(update), "--yes")
+    if create:
+        call(tracker, "+field-create", "--json", json.dumps(create))
     for delay in (0, 1, 2, 4):
         time.sleep(delay)
-        verified, pending = inspect(tracker)
-        if not pending and all(verified[k] == v for k, v in ids.items()):
+        verified, extra, pending, missing = inspect(tracker)
+        if not (extra or pending or missing) and verified["title"] == ids["title"]:
             break
     else:
-        raise ValueError(f"Field verification failed: {list(pending)}")
+        raise ValueError("Field verification failed: table does not match the template")
     tracker.update(fields=verified, states=UI["states"])
     auth = tracker.setdefault("authorization", {})
     auth.update(dict.fromkeys(OPERATIONS, True))
@@ -154,7 +159,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", type=Path, default=Path.cwd())
     parser.add_argument("--apply", action="store_true",
-                        help="Replace field definitions (may lose values) and enable all four operations")
+                        help="Delete extra and mismatched fields with their data and enable all four operations")
     args = parser.parse_args()
     try:
         reset(args.project / ".bottack/models.json", args.apply)

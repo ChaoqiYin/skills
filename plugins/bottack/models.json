@@ -40,12 +40,13 @@
     "viewId": null,
     "identity": "bot",
     "fields": {
-      "number": null,
       "title": null,
+      "number": null,
       "status": null,
-      "assignee": null,
-      "priority": null,
       "details": null,
+      "acceptance": null,
+      "priority": null,
+      "assignee": null,
       "dependencies": null,
       "recordings": null
     },

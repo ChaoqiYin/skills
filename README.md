@@ -105,7 +105,7 @@ codex plugin add bottack@chaoqiyin-skills
 
 [lark-issue-tracker](plugins/bottack/skills/lark-issue-tracker/SKILL.md) 使用现有多维表格记录需求、状态、依赖和交付证据，通过记录评论讨论问题。
 
-1. 使用 `setup-bot` 启用需求管理并提供任务表链接。它解析资源 ID，按[标准重置说明](plugins/bottack/skills/lark-issue-tracker/references/configuration.md#标准重置)重置八个任务字段和状态选项，核验后开启自动执行、更新记录、评论和提及。重置可能影响已有字段值，请先备份。
+1. 使用 `setup-bot` 启用需求管理并提供任务表链接。它解析资源 ID，按[标准重置说明](plugins/bottack/skills/lark-issue-tracker/references/configuration.md#标准重置)强制重置为九列，核验后开启自动执行、更新记录、评论和提及。重置会删除多余或定义不符的非主列及其数据，请先备份。标题直接填写在首列“文本”。前置任务可留空，协调者会在领取前[判断并回写依赖](plugins/bottack/skills/lark-issue-tracker/SKILL.md#判断并回写前置任务)。
 2. 配置保存到项目 `.bottack/models.json` 的 `issueTracker`。默认 `provider` 为 `none`，启用后为 `lark-base`。缺少必要信息时报告未完成，角色分工可独立完成。
 3. 协调者按[任务状态表](plugins/bottack/skills/lark-issue-tracker/references/delivery.md#按状态接续)接续任务。所有进展发到原记录评论区，有负责人时先提及。校验录屏直接上传到原记录附件列。
 4. 工具、依赖、验证、权限、远端写入或业务决定使任务无法继续时，先在授权内修复。最终阻塞统一保存交接，并在飞书可用且有授权时通过原记录评论发送交接，单独更新 `blocked` 状态。评论与提及分别按授权执行，完成交接后结束本次任务运行。

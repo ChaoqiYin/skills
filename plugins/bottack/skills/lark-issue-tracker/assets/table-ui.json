@@ -1,11 +1,12 @@
 {
   "fields": {
+    "title": "文本",
     "number": "任务编号",
-    "title": "任务标题",
     "status": "任务状态",
-    "assignee": "负责人",
-    "priority": "优先级",
     "details": "需求详情",
+    "acceptance": "验收标准",
+    "priority": "优先级",
+    "assignee": "负责人",
     "dependencies": "前置任务",
     "recordings": "校验录屏"
   },
@@ -19,6 +20,10 @@
     "done": "已完成",
     "cancelled": "已取消"
   },
-  "priorities": ["紧急", "高", "中", "低"],
-  "reverse": "后续任务"
+  "priorities": [
+    "紧急",
+    "高",
+    "中",
+    "低"
+  ]
 }

@@ -23,11 +23,12 @@ class ApplicationTests(unittest.TestCase):
         self.root = Path(tmp.name)
         (self.root / ".bottack").mkdir()
         self.config = self.root / ".bottack/config.json"
-        self.app = dict(appIdEnv="${TEST_ID}", appSecretEnv="${TEST_SECRET}", envFile=None)
+        self.app = dict(appIdEnv="${TEST_ID}", appSecretEnv="${TEST_SECRET}", envFile=".env.local")
+        (self.root / ".env.local").write_text("TEST_ID=app\nTEST_SECRET=private_sentinel\n")
         self.tracker = dict(provider="lark-base", identity="bot", app=self.app)
         self.base = ["--base-token", "sample", "--table-id", "tblExample"]
         self.auth = dict(code=0, tenant_access_token="tenant_sentinel", expire=7200)
-        for target in (patch.dict(os.environ, {"TEST_ID": "app", "TEST_SECRET": "private_sentinel"}),
+        for target in (patch.dict(os.environ, {"TEST_ID": "other", "TEST_SECRET": "other"}),
                        patch("subprocess.run", side_effect=AssertionError("Unexpected CLI"))):
             target.start()
             self.addCleanup(target.stop)
@@ -60,7 +61,7 @@ class ApplicationTests(unittest.TestCase):
         self.assertEqual(self.connection.request.call_count, 2)
 
     def test_invalid_app_never_falls_back(self):
-        for app in [None, {}, False, {"appIdEnv": "TEST_ID"},
+        for app in [None, {}, False, dict(self.app, envFile=None), {"appIdEnv": "TEST_ID"},
                     dict(self.app, appSecretEnv="${UNSET_TEST_KEY}"),
                     dict(self.app, appIdEnv="TEST_ID"), dict(self.app, envFile="missing.env")]:
             self.tracker["app"] = app
@@ -68,7 +69,7 @@ class ApplicationTests(unittest.TestCase):
                              ["error"]["type"], "configuration")
         self.connection.request.assert_not_called()
 
-    def test_custom_environment_and_history(self):
+    def test_custom_file_and_history(self):
         result = self.invoke(["base", "+record-history-list", *self.base, "--record-id", "rec1",
                               "--max-version", "42"], [self.auth, dict(code=0, data={"items": []})])
         self.assertEqual(result["identity"], "bot")

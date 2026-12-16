@@ -119,7 +119,7 @@ codex plugin add bottack@chaoqiyin-skills
 功能任务提交录屏，结构变化附高清架构图及评论简图。无运行场景的文档任务按验收要求提供证据。旧项目可沿用已核实的录屏附件列。同一记录、同一版本的同类报告只发一次。
 4. 工具、依赖、验证、权限、远端写入或业务决定使任务无法继续时，先在授权内修复。最终阻塞统一保存交接，并在飞书可用且有授权时通过原记录评论发送交接，单独更新 `blocked` 状态。评论与提及分别按授权执行，完成交接后结束本次任务运行。
 
-需求操作通过技能内的 `lark_bot.py` 固定使用机器人身份。新项目默认在 `issueTracker` 中写入以下配置。首次启用飞书时会询问接入方式，默认选中应用直连，确认后保存。直连只需 Python 3 标准库和对应环境变量。仅当用户明确指定命令行时才省略 `app`。配置只保存文件路径和变量引用。
+首次启用飞书时，选择应用直连或本地命令行。默认选中应用直连。确认直连后，在 `issueTracker` 中写入以下配置。
 
 ```json
 {
@@ -138,9 +138,9 @@ FEISHU_APP_ID=
 FEISHU_APP_SECRET=
 ```
 
-变量引用必须完整写成 `${变量名}`。旧配置中的裸变量名需要改为此格式。省略 `envFile` 时默认读取 `.bottack/.env`，相对路径从项目根目录解析，也支持绝对路径和 `~/`。文件模式只读取指定文件，不执行命令、不展开变量、不回退到全局环境。要沿用进程环境变量，请显式设置 `"envFile": null`。
+应用直连必须指定 `envFile`。相对路径以项目根目录为准，也可填写绝对路径或以 `~/` 开头的路径。两个凭据字段用 `${变量名}` 引用文件中的不同变量。路径缺失、为空或为 `null` 时，脚本报错。脚本只从指定文件读取凭据。
 
-应用配置不完整或调用失败时直接报错。省略整个 `app` 成员才使用命令行方式，需要已安装的 `lark-cli` 及 `lark-base`、`lark-drive`、`lark-shared`，查询人员时还需 `lark-contact`。重置不修改飞书平台权限，不发布测试评论。字段和授权说明见 [需求管理配置](plugins/bottack/skills/lark-issue-tracker/references/configuration.md)。
+选择命令行时省略整个 `app`。此方式需要安装 `lark-cli` 及 `lark-base`、`lark-drive`、`lark-shared`，查询人员时还需 `lark-contact`。重置不修改飞书平台权限，不发布测试评论。字段和授权说明见 [需求管理配置](plugins/bottack/skills/lark-issue-tracker/references/configuration.md)。
 
 ## 阻塞交接
 

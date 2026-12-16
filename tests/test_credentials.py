@@ -21,7 +21,20 @@ class CredentialTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name).resolve()
-        self.app = dict(appIdEnv="${LOCAL_ID}", appSecretEnv="${LOCAL_KEY}")
+        self.app = dict(envFile=".bottack/.env", appIdEnv="${LOCAL_ID}", appSecretEnv="${LOCAL_KEY}")
+
+    def test_path_required_even_with_project_file_and_environment(self):
+        credentials.prepare(self.root, self.app)
+        (self.root / ".bottack/.env").write_text("LOCAL_ID=file\nLOCAL_KEY=key")
+        missing = self.app.copy()
+        del missing["envFile"]
+        invalid = [missing] + [dict(self.app, envFile=v) for v in (None, "", "  ", False, 1)]
+        with patch.dict(os.environ, LOCAL_ID="global", LOCAL_KEY="other"):
+            for app in invalid:
+                for operation in (credentials.prepare, credentials.resolve):
+                    with self.subTest(app=app, operation=operation.__name__):
+                        with self.assertRaisesRegex(ValueError, "envFile"):
+                            operation(self.root, app)
 
     def test_concurrent_projects(self):
         def read(name):

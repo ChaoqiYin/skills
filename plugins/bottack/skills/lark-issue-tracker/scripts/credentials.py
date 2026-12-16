@@ -10,7 +10,6 @@ import sys
 
 
 REFERENCE = re.compile(r"\$\{([A-Za-z_][A-Za-z_0-9]*)\}")
-DEFAULT_FILE = ".bottack/.env"
 FIELDS = ("appIdEnv", "appSecretEnv")
 
 
@@ -24,11 +23,9 @@ def source(project, app):
         if not match or match[1] in names:
             raise ValueError(f"Expected a distinct ${{NAME}} reference in {field}.")
         names.append(match[1])
-    filename = app.get("envFile", DEFAULT_FILE)
-    if filename is None:
-        return None, names
+    filename = app.get("envFile")
     if not isinstance(filename, str) or not filename.strip() or any(c in filename for c in "\0\r\n"):
-        raise ValueError("Invalid envFile path.")
+        raise ValueError("Expected an explicit file path in issueTracker.app.envFile.")
     try:
         path = (Path(project) / Path(filename).expanduser()).resolve()
     except (RuntimeError, OSError):
@@ -66,7 +63,7 @@ def read_values(path, names):
 
 def resolve(project, app):
     path, names = source(project, app)
-    values = os.environ if path is None else read_values(path, names)
+    values = read_values(path, names)
     result = {}
     for key, name in zip(("app_id", "app_secret"), names):
         value = values.get(name, "").strip()
@@ -78,8 +75,6 @@ def resolve(project, app):
 
 def prepare(project, app):
     path, names = source(project, app)
-    if path is None:
-        return
     if project in path.parents:
         relative = path.relative_to(project).as_posix()
         if relative in (".gitignore", ".bottack/config.json") or ".git" in path.parts:

@@ -13,8 +13,8 @@ REFERENCE = re.compile(r"\$\{([A-Za-z_][A-Za-z_0-9]*)\}")
 FIELDS = ("appIdEnv", "appSecretEnv")
 
 
-def source(project, app):
-    if not isinstance(app, dict) or set(app) - {*FIELDS, "envFile"}:
+def validate_app(app):
+    if not isinstance(app, dict) or set(app) != set(FIELDS):
         raise ValueError("Invalid issueTracker.app configuration.")
     names = []
     for field in FIELDS:
@@ -23,20 +23,24 @@ def source(project, app):
         if not match or match[1] in names:
             raise ValueError(f"Expected a distinct ${{NAME}} reference in {field}.")
         names.append(match[1])
-    filename = app.get("envFile")
-    if not isinstance(filename, str) or not filename.strip() or any(c in filename for c in "\0\r\n"):
-        raise ValueError("Expected an explicit file path in issueTracker.app.envFile.")
+
+
+def source(project, config):
+    filename = config.get("envFile")
+    if (not isinstance(filename, str) or not filename.strip() or REFERENCE.fullmatch(filename)
+            or any(c in filename for c in "\0\r\n")):
+        raise ValueError("Expected an explicit file path in top-level envFile.")
     try:
         path = (Path(project) / Path(filename).expanduser()).resolve()
     except (RuntimeError, OSError):
         raise ValueError("Cannot resolve envFile path.") from None
-    return path, names
+    return path
 
 
 def read_values(path, names):
     try:
         if not path.is_file():
-            raise ValueError("Missing credential file. Check issueTracker.app.envFile.")
+            raise ValueError("Missing credential file. Check top-level envFile.")
         lines = path.read_text(encoding="utf-8-sig").splitlines()
     except (OSError, UnicodeError):
         raise ValueError("Cannot read credential file as UTF-8.") from None
@@ -61,20 +65,60 @@ def read_values(path, names):
     return values
 
 
-def resolve(project, app):
-    path, names = source(project, app)
-    values = read_values(path, names)
-    result = {}
-    for key, name in zip(("app_id", "app_secret"), names):
+def references(value):
+    if isinstance(value, (list, dict)):
+        for item in value.values() if isinstance(value, dict) else value:
+            yield from references(item)
+    elif isinstance(value, str):
+        match = REFERENCE.fullmatch(value)
+        if match:
+            yield match[1]
+
+
+def resolve(project, config, section):
+    """Resolve only the requested section, keeping saved references intact."""
+    names = set(references(section))
+    if not names:
+        return section
+    values = read_values(source(project, config), names)
+    for name in names:
         value = values.get(name, "").strip()
         if not value or REFERENCE.fullmatch(value):
             raise ValueError(f"Missing value for {name}.")
-        result[key] = value
-    return result
+
+    def replace(item):
+        if isinstance(item, dict):
+            return {key: replace(value) for key, value in item.items()}
+        if isinstance(item, list):
+            return [replace(value) for value in item]
+        match = isinstance(item, str) and REFERENCE.fullmatch(item)
+        return values[match[1]] if match else item
+
+    return replace(section)
 
 
-def prepare(project, app):
-    path, names = source(project, app)
+def application(project, config):
+    app = config["issueTracker"]["app"]
+    validate_app(app)
+    resolved = resolve(project, config, app)
+    return dict(app_id=resolved["appIdEnv"], app_secret=resolved["appSecretEnv"])
+
+
+def active_sections(config):
+    sections = dict(config)
+    tracker = config.get("issueTracker", {})
+    if tracker.get("provider") != "lark-base":
+        sections.pop("issueTracker", None)
+    elif "app" in tracker:
+        validate_app(tracker["app"])
+    return sections
+
+
+def prepare(project, config):
+    names = list(dict.fromkeys(references(active_sections(config))))
+    if not names:
+        return
+    path = source(project, config)
     if project in path.parents:
         relative = path.relative_to(project).as_posix()
         if relative in (".gitignore", ".bottack/config.json") or ".git" in path.parts:
@@ -98,9 +142,10 @@ def prepare(project, app):
     try:
         fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     except FileExistsError:
-        return
-    with os.fdopen(fd, "w", encoding="utf-8") as stream:
-        stream.writelines(name + "=\n" for name in names)
+        pass
+    else:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            stream.writelines(name + "=\n" for name in names)
 
 
 def main():
@@ -109,10 +154,10 @@ def main():
     args = parser.parse_args()
     try:
         root = args.project.resolve()
-        tracker = json.loads((root / ".bottack/config.json").read_text(encoding="utf-8"))["issueTracker"]
-        if tracker["provider"] == "lark-base" and "app" in tracker:
-            prepare(root, tracker["app"])
-            resolve(root, tracker["app"])
+        config = json.loads((root / ".bottack/config.json").read_text(encoding="utf-8"))
+        sections = active_sections(config)
+        prepare(root, config)
+        resolve(root, config, sections)
     except (KeyError, TypeError, OSError, subprocess.CalledProcessError, UnicodeError):
         print("Cannot prepare project credentials.", file=sys.stderr)
         return 2

@@ -10,12 +10,13 @@
 
 ## 文件结构
 
-配置包含 `version`、`tools`、`roles` 和可选的 `repository`、`verification`、`issueTracker`，与模板结构相同。角色键和职责见 [角色定义](roles.md)。
+配置包含 `version`、`envFile`、`tools`、`roles` 和可选的 `repository`、`verification`、`issueTracker`，与模板结构相同。角色键和职责见 [角色定义](roles.md)。
 
 字段定义如下：
 
 | 字段 | 要求 |
 |---|---|
+| `envFile` | 使用变量时必须在顶层显式指定一个文件路径。相对路径从项目根目录解析。所有模块共用该文件，保存配置时保留 `${变量名}` 引用。 |
 | `version` | 整数 `1` |
 | `tools` | 定义角色引用的工具，支持 `codex` 和 `claude` |
 | `tools.<tool>.command` | 非空字符串数组，表示可执行文件及固定启动参数 |

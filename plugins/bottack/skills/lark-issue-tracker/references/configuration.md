@@ -25,14 +25,17 @@
 
 ## 接入方式
 
-首次启用飞书时，选择应用直连或本地命令行。默认选中应用直连。确认直连后，在 `issueTracker` 中写入以下配置。
+首次启用飞书时，选择应用直连或本地命令行。默认选中应用直连。直连配置示例如下。
 
 ```json
 {
-  "app": {
-    "envFile": ".bottack/.env",
-    "appIdEnv": "${FEISHU_APP_ID}",
-    "appSecretEnv": "${FEISHU_APP_SECRET}"
+  "envFile": ".bottack/.env",
+  "issueTracker": {
+    "provider": "lark-base",
+    "app": {
+      "appIdEnv": "${FEISHU_APP_ID}",
+      "appSecretEnv": "${FEISHU_APP_SECRET}"
+    }
   }
 }
 ```
@@ -44,7 +47,7 @@ FEISHU_APP_ID=
 FEISHU_APP_SECRET=
 ```
 
-应用直连必须指定 `envFile`。相对路径以项目根目录为准，也可填写绝对路径或以 `~/` 开头的路径。两个凭据字段用 `${变量名}` 引用文件中的不同变量。路径缺失、为空或为 `null` 时，脚本报错。脚本只从指定文件读取凭据。
+所有模块共用顶层 `envFile` 指定的文件。相对路径以项目根目录为准，也支持绝对路径和以 `~/` 开头的路径。两个凭据字段用 `${变量名}` 引用文件中的不同变量。路径缺失、为空或为 `null` 时，脚本报错。
 
 选择命令行时省略整个 `app`。凭据缺失或请求失败时停止，不切换接入方式。禁止输出凭据。
 

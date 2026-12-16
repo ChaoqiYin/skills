@@ -1,5 +1,6 @@
 {
   "version": 1,
+  "envFile": ".bottack/.env",
   "tools": {
     "codex": {
       "command": ["codex"]
@@ -35,7 +36,6 @@
   "issueTracker": {
     "provider": "none",
     "app": {
-      "envFile": ".bottack/.env",
       "appIdEnv": "${FEISHU_APP_ID}",
       "appSecretEnv": "${FEISHU_APP_SECRET}"
     },

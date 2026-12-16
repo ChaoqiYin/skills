@@ -36,9 +36,9 @@ def multipart(fields, filename, content):
 
 
 class Client:
-    def __init__(self, app, project):
+    def __init__(self, config, project):
         try:
-            self.credentials = credentials.resolve(project, app)
+            self.credentials = credentials.application(project, config)
         except ValueError as error:
             raise Failure(str(error), "configuration") from None
         self.token = None

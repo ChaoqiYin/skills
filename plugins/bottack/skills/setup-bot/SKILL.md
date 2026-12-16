@@ -56,10 +56,10 @@ python3 ../architecture-diagram/scripts/ensure_d2.py
 
 首次启用飞书时，询问用户选择应用直连还是本地命令行。默认选中应用直连，等用户确认后保存。用户已指定时无需再问。重复初始化时保留已确认的接入方式。
 
-- 应用直连必须显式填写 `issueTracker.app.envFile`。新项目模板写入 `.bottack/.env`。按[接入方式](../lark-issue-tracker/references/configuration.md#接入方式)填写两个变量引用。已有配置缺少有效路径时报告错误，不自动补齐或迁移。
+- 应用直连使用项目顶层的 `envFile`。按[接入方式](../lark-issue-tracker/references/configuration.md#接入方式)填写两个变量引用。路径无效时报告错误。
 - 本地命令行省略整个 `issueTracker.app`。
 
-按第五节保存接入配置。目标待核验时标记为未完成。选择直连后，在本技能目录运行以下命令。脚本将项目内的凭据文件加入忽略规则。文件不存在时创建空白模板。缺少凭据时提示用户在本机填写，禁止在聊天中索取或展示密钥。
+按第五节保存接入配置。目标待核验时标记为未完成。所有模块共用顶层 `envFile`。模板显式指定 `.bottack/.env`。只要已启用的配置引用变量，就在本技能目录运行以下命令。脚本将项目内的凭据文件加入忽略规则。文件不存在时创建空白模板。缺少凭据时提示用户在本机填写，禁止在聊天中索取或展示密钥。
 
 ```sh
 python3 ../lark-issue-tracker/scripts/credentials.py --project "$project_root"
@@ -67,7 +67,7 @@ python3 ../lark-issue-tracker/scripts/credentials.py --project "$project_root"
 
 仅切换方式时保留表结构、映射和已有授权，重新只读核验目标、人员标识和应用访问权限，禁止试写。
 
-仅将“校验录屏”改为“交付附件”时，执行[附件列改名](../lark-issue-tracker/references/configuration.md#附件列改名)后结束，不重置表格。日常交付兼容旧字段。
+仅将“校验录屏”改为“交付附件”时，执行[附件列改名](../lark-issue-tracker/references/configuration.md#附件列改名)后结束，不重置表格。
 
 首次启用或用户明确要求重置时，完整读取 [lark-issue-tracker](../lark-issue-tracker/SKILL.md) 和 [需求管理配置](../lark-issue-tracker/references/configuration.md)，按以下步骤操作：
 

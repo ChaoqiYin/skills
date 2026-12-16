@@ -23,7 +23,8 @@ class ApplicationTests(unittest.TestCase):
         self.root = Path(tmp.name)
         (self.root / ".bottack").mkdir()
         self.config = self.root / ".bottack/config.json"
-        self.app = dict(appIdEnv="${TEST_ID}", appSecretEnv="${TEST_SECRET}", envFile=".env.local")
+        self.app = dict(appIdEnv="${TEST_ID}", appSecretEnv="${TEST_SECRET}")
+        self.env_file = ".env.local"
         (self.root / ".env.local").write_text("TEST_ID=app\nTEST_SECRET=private_sentinel\n")
         self.tracker = dict(provider="lark-base", identity="bot", app=self.app)
         self.base = ["--base-token", "sample", "--table-id", "tblExample"]
@@ -37,7 +38,7 @@ class ApplicationTests(unittest.TestCase):
         self.addCleanup(network.stop)
 
     def invoke(self, args, responses, success=True):
-        self.config.write_text(json.dumps({"issueTracker": self.tracker}))
+        self.config.write_text(json.dumps({"envFile": self.env_file, "issueTracker": self.tracker}))
         response = self.connection.getresponse.return_value
         response.status = 200
         response.read.side_effect = [r if isinstance(r, Exception) else json.dumps(r) for r in responses]
@@ -51,7 +52,9 @@ class ApplicationTests(unittest.TestCase):
         return result
 
     def test_template_uses_app_when_tracking_is_enabled(self):
-        self.tracker = json.loads((SCRIPTS.parents[2] / "config.json").read_text())["issueTracker"]
+        template = json.loads((SCRIPTS.parents[2] / "config.json").read_text())
+        self.env_file = template["envFile"]
+        self.tracker = template["issueTracker"]
         self.assertEqual(self.tracker["provider"], "none")
         self.tracker["provider"] = "lark-base"
         (self.root / ".bottack/.env").write_text("FEISHU_APP_ID=local\nFEISHU_APP_SECRET=private_sentinel\n")

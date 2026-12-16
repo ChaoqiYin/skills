@@ -78,7 +78,7 @@ codex plugin add bottack@chaoqiyin-skills
 
 ## 配置角色分工
 
-`setup-bot` 读取 [config.json](plugins/bottack/config.json) 中的默认工具命令和角色分工，检查本地命令，确认后保存到项目根目录 `.bottack/config.json`。所有入口共用这份项目配置。已有项目升级时请将旧配置文件改名为 `.bottack/config.json` 并同步项目指令，插件不读取旧文件。
+`setup-bot` 读取 [config.json](plugins/bottack/config.json) 中的默认工具命令和角色分工，检查本地命令，确认后保存到项目根目录 `.bottack/config.json`。所有入口共用这份项目配置。
 
 完整初始化和首次绘制高清架构图时，[安装脚本](plugins/bottack/skills/architecture-diagram/scripts/ensure_d2.py) 使用 Python 3.8+ 检查系统命令和用户缓存。缺少 D2 0.11.0 时，从官方发布页下载对应平台的压缩包，校验 SHA-256 和程序版本后保存到 `~/.bottack/tools/d2/`，保留其他版本和系统设置。支持 macOS、Linux 和 Windows 的 x64、ARM64 架构。离线环境可提前在系统搜索路径中提供该版本。
 
@@ -119,14 +119,17 @@ codex plugin add bottack@chaoqiyin-skills
 功能任务提交录屏，结构变化附高清架构图及评论简图。无运行场景的文档任务按验收要求提供证据。旧项目可沿用已核实的录屏附件列。同一记录、同一版本的同类报告只发一次。
 4. 工具、依赖、验证、权限、远端写入或业务决定使任务无法继续时，先在授权内修复。最终阻塞统一保存交接，并在飞书可用且有授权时通过原记录评论发送交接，单独更新 `blocked` 状态。评论与提及分别按授权执行，完成交接后结束本次任务运行。
 
-首次启用飞书时，选择应用直连或本地命令行。默认选中应用直连。确认直连后，在 `issueTracker` 中写入以下配置。
+首次启用飞书时，选择应用直连或本地命令行。默认选中应用直连。直连配置示例如下。
 
 ```json
 {
-  "app": {
-    "envFile": ".bottack/.env",
-    "appIdEnv": "${FEISHU_APP_ID}",
-    "appSecretEnv": "${FEISHU_APP_SECRET}"
+  "envFile": ".bottack/.env",
+  "issueTracker": {
+    "provider": "lark-base",
+    "app": {
+      "appIdEnv": "${FEISHU_APP_ID}",
+      "appSecretEnv": "${FEISHU_APP_SECRET}"
+    }
   }
 }
 ```
@@ -138,7 +141,7 @@ FEISHU_APP_ID=
 FEISHU_APP_SECRET=
 ```
 
-应用直连必须指定 `envFile`。相对路径以项目根目录为准，也可填写绝对路径或以 `~/` 开头的路径。两个凭据字段用 `${变量名}` 引用文件中的不同变量。路径缺失、为空或为 `null` 时，脚本报错。脚本只从指定文件读取凭据。
+所有模块共用顶层 `envFile` 指定的文件。相对路径以项目根目录为准，也支持绝对路径和以 `~/` 开头的路径。两个凭据字段用 `${变量名}` 引用文件中的不同变量。路径缺失、为空或为 `null` 时，脚本报错。
 
 选择命令行时省略整个 `app`。此方式需要安装 `lark-cli` 及 `lark-base`、`lark-drive`、`lark-shared`，查询人员时还需 `lark-contact`。重置不修改飞书平台权限，不发布测试评论。字段和授权说明见 [需求管理配置](plugins/bottack/skills/lark-issue-tracker/references/configuration.md)。
 

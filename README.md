@@ -62,6 +62,7 @@ codex plugin add bottack@chaoqiyin-skills
 
 | 技能 | 功能 |
 |---|---|
+| [cleanup](plugins/bottack/skills/cleanup/SKILL.md) | 领取前检查历史资源。验收后清理任务专属构建缓存和已归档的本地证据 |
 | [autonomous-execution](plugins/bottack/skills/autonomous-execution/SKILL.md) | 协调者和执行角色共用的决策规则，说明何时自行处理、核对授权或报告阻塞 |
 | [architecture-diagram](plugins/bottack/skills/architecture-diagram/SKILL.md) | 根据交付版本绘制中文架构变更图，放入飞书验收和完成评论 |
 | [architect](plugins/bottack/skills/architect/SKILL.md) | 设计接口、数据结构和状态归属，并核对实现偏差 |

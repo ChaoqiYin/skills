@@ -25,16 +25,26 @@
 
 ## 接入方式
 
-首次启用飞书时询问接入方式，默认选中应用直连。用户确认直连后，在 `issueTracker` 中写入以下配置。仅当用户明确指定本地命令行时省略整个 `app`。两个值是不同的环境变量名，由运行环境注入实际的自建应用标识和密钥。空对象、空值、变量缺失、认证或请求失败均停止，不切换方式。禁止输出环境变量值。
+首次启用飞书时询问接入方式，默认选中应用直连。用户确认直连后，在 `issueTracker` 中写入以下配置。仅当用户明确指定本地命令行时省略整个 `app`。两个凭据字段分别引用不同的变量。空对象、空值、变量缺失、认证或请求失败均停止，不切换方式。禁止输出环境变量值。
 
 ```json
 {
   "app": {
-    "appIdEnv": "FEISHU_APP_ID",
-    "appSecretEnv": "FEISHU_APP_SECRET"
+    "envFile": ".bottack/.env",
+    "appIdEnv": "${FEISHU_APP_ID}",
+    "appSecretEnv": "${FEISHU_APP_SECRET}"
   }
 }
 ```
+
+在项目的 `.bottack/.env` 中填写实际值，勿提交此文件。
+
+```dotenv
+FEISHU_APP_ID=
+FEISHU_APP_SECRET=
+```
+
+变量引用必须完整写成 `${变量名}`。旧配置中的裸变量名需要改为此格式。省略 `envFile` 时默认读取 `.bottack/.env`，相对路径从项目根目录解析，也支持绝对路径和 `~/`。文件模式只读取指定文件，不执行命令、不展开变量、不回退到全局环境。要沿用进程环境变量，请显式设置 `"envFile": null`。
 
 直连只需 Python 3 标准库和到 `open.feishu.cn` 的网络。统一运行 `python3 "$tracker_skill_directory/scripts/lark_bot.py" --project "$project_root" 域 操作 参数`。读取返回的 `data`，按服务端分页结果继续取数。仅使用已核验的资源标识。以下为直连支持的操作。
 

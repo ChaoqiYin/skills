@@ -126,7 +126,7 @@ def main(arguments):
         from feishu_api import Client, Failure, execute
         client = None
         try:
-            client = Client(tracker["app"])
+            client = Client(tracker["app"], project)
             data = execute(client, arguments)
             emit({"ok": True, "identity": "bot", "data": data}, sys.stdout)
             return 0

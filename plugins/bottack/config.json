@@ -35,8 +35,9 @@
   "issueTracker": {
     "provider": "none",
     "app": {
-      "appIdEnv": "FEISHU_APP_ID",
-      "appSecretEnv": "FEISHU_APP_SECRET"
+      "envFile": ".bottack/.env",
+      "appIdEnv": "${FEISHU_APP_ID}",
+      "appSecretEnv": "${FEISHU_APP_SECRET}"
     },
     "url": null,
     "baseToken": null,

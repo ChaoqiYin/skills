@@ -23,7 +23,7 @@ class ApplicationTests(unittest.TestCase):
         self.root = Path(tmp.name)
         (self.root / ".bottack").mkdir()
         self.config = self.root / ".bottack/config.json"
-        self.app = dict(appIdEnv="TEST_ID", appSecretEnv="TEST_SECRET")
+        self.app = dict(appIdEnv="${TEST_ID}", appSecretEnv="${TEST_SECRET}", envFile=None)
         self.tracker = dict(provider="lark-base", identity="bot", app=self.app)
         self.base = ["--base-token", "sample", "--table-id", "tblExample"]
         self.auth = dict(code=0, tenant_access_token="tenant_sentinel", expire=7200)
@@ -53,13 +53,16 @@ class ApplicationTests(unittest.TestCase):
         self.tracker = json.loads((SCRIPTS.parents[2] / "config.json").read_text())["issueTracker"]
         self.assertEqual(self.tracker["provider"], "none")
         self.tracker["provider"] = "lark-base"
-        with patch.dict(os.environ, FEISHU_APP_ID="app", FEISHU_APP_SECRET="private_sentinel"):
+        (self.root / ".bottack/.env").write_text("FEISHU_APP_ID=local\nFEISHU_APP_SECRET=private_sentinel\n")
+        with patch.dict(os.environ, FEISHU_APP_ID="other", FEISHU_APP_SECRET="other"):
             self.invoke(["base", "+table-get", *self.base], [self.auth, dict(code=0, data={})])
+        self.assertEqual(json.loads(self.connection.request.call_args_list[0].args[2])["app_id"], "local")
         self.assertEqual(self.connection.request.call_count, 2)
 
     def test_invalid_app_never_falls_back(self):
         for app in [None, {}, False, {"appIdEnv": "TEST_ID"},
-                    dict(self.app, appSecretEnv="UNSET_TEST_KEY")]:
+                    dict(self.app, appSecretEnv="${UNSET_TEST_KEY}"),
+                    dict(self.app, appIdEnv="TEST_ID"), dict(self.app, envFile="missing.env")]:
             self.tracker["app"] = app
             self.assertEqual(self.invoke(["base", "+table-get", *self.base], [], False)
                              ["error"]["type"], "configuration")

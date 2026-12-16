@@ -2,12 +2,13 @@
 
 import http.client
 import json
-import os
 from pathlib import Path
 import re
 import secrets
 import time
 from urllib.parse import urlencode
+
+import credentials
 
 
 class Failure(Exception):
@@ -35,18 +36,11 @@ def multipart(fields, filename, content):
 
 
 class Client:
-    def __init__(self, app):
-        keys = ("appIdEnv", "appSecretEnv")
-        if (not isinstance(app, dict) or set(app) != set(keys)
-                or any(not isinstance(v, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", v)
-                       for v in app.values()) or len(set(app.values())) != 2):
-            raise Failure("Expected distinct appIdEnv and appSecretEnv names.", "configuration")
-        self.credentials = {}
-        for key, field in zip(keys, ("app_id", "app_secret")):
-            value = os.environ.get(app[key], "").strip()
-            if not value:
-                raise Failure(f"Missing environment variable for {key}.", "configuration")
-            self.credentials[field] = value
+    def __init__(self, app, project):
+        try:
+            self.credentials = credentials.resolve(project, app)
+        except ValueError as error:
+            raise Failure(str(error), "configuration") from None
         self.token = None
         self.expires = 0
         self.writing = False

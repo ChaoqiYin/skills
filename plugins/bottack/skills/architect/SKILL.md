@@ -5,7 +5,7 @@ description: 在实现前设计接口、数据结构、状态归属和模块边�
 
 # 设计实现契约
 
-按 [角色定义](../bot-mode/references/roles.md) 执行。需要派工时，先读取 [辅助流程交接](../bot-mode/references/execution.md#辅助流程交接)，使用项目 `.bottack/models.json` 中的工具分工。
+按 [角色定义](../bot-mode/references/roles.md) 执行。需要派工时，先读取 [辅助流程交接](../bot-mode/references/execution.md#辅助流程交接)，使用项目 `.bottack/config.json` 中的工具分工。
 
 ## 一、查明约束
 

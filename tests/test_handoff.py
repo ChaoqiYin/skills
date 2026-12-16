@@ -65,7 +65,7 @@ class HandoffTests(unittest.TestCase):
         return self.successful(self.invoke("list", "--project-root", str(self.root), *extra))["handoffs"]
 
     def configure_directory(self, value):
-        path = self.root / ".bottack/models.json"
+        path = self.root / ".bottack/config.json"
         path.parent.mkdir(exist_ok=True)
         path.write_text(json.dumps({"issueTracker": {"handoffDirectory": value}}))
 
@@ -325,7 +325,7 @@ class HandoffTests(unittest.TestCase):
         self.assertEqual(outside.read_bytes(), before)
 
     def test_corrupt_project_configuration_can_be_reported_with_an_explicit_local_directory(self):
-        configuration = self.root / ".bottack/models.json"
+        configuration = self.root / ".bottack/config.json"
         configuration.parent.mkdir()
         configuration.write_text('{"broken":')
         before = configuration.read_bytes()

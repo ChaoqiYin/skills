@@ -1,21 +1,21 @@
 ---
 name: setup-bot
 disable-model-invocation: true
-description: 读取 models.json 默认分工，配置角色工具和仓库授权、重置飞书任务表并开启项目授权，检查后保存项目配置。
+description: 读取 config.json 默认分工，配置角色工具和仓库授权、重置飞书任务表并开启项目授权，检查后保存项目配置。
 ---
 
 # 配置项目分工和授权
 
-确定各角色使用的执行工具，保存到项目根目录 `.bottack/models.json`。所有入口共用这份配置，沿用工具本地的模型、认证、权限和环境设置。
+确定各角色使用的执行工具，保存到项目根目录 `.bottack/config.json`。所有入口共用这份配置，沿用工具本地的模型、认证、权限和环境设置。
 
 需要飞书需求管理时，将任务表、字段、状态和已有授权保存在同一文件的 `issueTracker` 中。
 
-插件根目录的 [models.json](../../models.json) 保存共享默认工具命令和角色分工。相对路径以本技能目录为起点解析。初始化时读取模板，按用户选择生成项目配置。
+插件根目录的 [config.json](../../config.json) 保存共享默认工具命令和角色分工。相对路径以本技能目录为起点解析。初始化时读取模板，按用户选择生成项目配置。
 
 ## 一、定位项目配置
 
 1. 根据用户目标和当前目录确定项目根目录，读取项目指令。Git 项目通常使用仓库根目录。用户指定独立子项目时，使用该子项目目录。
-2. 读取 [models.json](../../models.json) 和现有 `.bottack/models.json`。已有配置优先保留，新项目以模板作为待确认分工。局部调整保留其他角色、`repository`、`verification` 和 `issueTracker` 设置。
+2. 读取 [config.json](../../config.json) 和现有 `.bottack/config.json`。已有配置优先保留，新项目以模板作为待确认分工。局部调整保留其他角色、`repository`、`verification` 和 `issueTracker` 设置。
 3. 用户只要求解释或评估时返回建议。初始化或持久调整配置时，执行后续步骤。仅本次更换工具时，检查命令后返回本次分工，保留项目配置不变。
 
 ## 二、检查执行工具
@@ -54,6 +54,8 @@ python3 ../architecture-diagram/scripts/ensure_d2.py
 
 新项目将是否启用飞书需求管理与角色分工一起确认。已有配置保持当前选择，用户要求调整时再修改。`provider: none` 表示不启用，无需检查飞书依赖。
 
+首次启用时确认使用应用直连还是本地命令行。按[接入方式](../lark-issue-tracker/references/configuration.md#接入方式)保存环境变量名或省略 `app`。调用机器人脚本前先按第五节保存已确认的接入配置，目标待核验时保持未完成。仅切换方式时保留表结构、映射和已有授权，重新只读核验目标、人员标识和应用访问权限，禁止试写。
+
 仅将“校验录屏”改为“交付附件”时，执行[附件列改名](../lark-issue-tracker/references/configuration.md#附件列改名)后结束，不重置表格。日常交付兼容旧字段。
 
 首次启用或用户明确要求重置时，完整读取 [lark-issue-tracker](../lark-issue-tracker/SKILL.md) 和 [需求管理配置](../lark-issue-tracker/references/configuration.md)，按以下步骤操作：
@@ -69,8 +71,8 @@ python3 ../architecture-diagram/scripts/ensure_d2.py
 
 1. 按 [角色与工具配置](../bot-mode/references/agents.md) 准备完整配置。确认所有角色引用的工具均已定义，`candidates` 至少两项。
 2. 使用 JSON 解析工具检查待写入内容，用[仓库授权检查脚本](scripts/repository.py)校验临时配置，核对角色、命令数组和 `issueTracker`。确认 `handoffDirectory` 指向项目内的相对目录，后续统一使用 [交接格式和本地脚本](../lark-issue-tracker/references/handoff.md)。按需求管理配置区分未启用、已完成和待补齐项。结构错误时保留原文件，报告错误位置。
-3. 写入项目根目录 `.bottack/models.json`，重新读取并核对已确认的选择，复查仓库授权。重复初始化且配置相同时保持文件不变。插件模板保持不变。
-4. 若项目已有 `AGENTS.md` 或 `CLAUDE.md`，补充读取规则。规则要求读取项目根目录 `.bottack/models.json`，按角色选择工具，配置缺失或失效时使用 `bottack:setup-bot`。启用飞书需求管理时，补充按 `issueTracker` 使用 `bottack:lark-issue-tracker` 的引用。保留其他内容，已有同义规则时不重复添加。没有指令文件时无需新建。
+3. 写入项目根目录 `.bottack/config.json`，重新读取并核对已确认的选择，复查仓库授权。重复初始化且配置相同时保持文件不变。插件模板保持不变。
+4. 若项目已有 `AGENTS.md` 或 `CLAUDE.md`，补充读取规则。规则要求读取项目根目录 `.bottack/config.json`，按角色选择工具，配置缺失或失效时使用 `bottack:setup-bot`。启用飞书需求管理时，补充按 `issueTracker` 使用 `bottack:lark-issue-tracker` 的引用。保留其他内容，已有同义规则时不重复添加。没有指令文件时无需新建。
 
 角色选择已确认、配置结构有效且命令检查通过后，报告角色配置完成。飞书需求管理单独报告启用和核验结果。角色使用的执行工具不可用时，保留原配置并报告失败项。
 

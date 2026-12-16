@@ -1,0 +1,112 @@
+"""Offline tests for the project-selected application transport."""
+
+import contextlib
+import io
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+SCRIPTS = Path(__file__).resolve().parents[1] / "plugins/bottack/skills/lark-issue-tracker/scripts"
+with patch.object(sys, "path", [str(SCRIPTS), *sys.path]):
+    import feishu_api
+    import lark_bot
+
+
+class ApplicationTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        (self.root / ".bottack").mkdir()
+        self.config = self.root / ".bottack/config.json"
+        self.app = dict(appIdEnv="TEST_ID", appSecretEnv="TEST_SECRET")
+        self.tracker = dict(provider="lark-base", identity="bot", app=self.app)
+        self.base = ["--base-token", "sample", "--table-id", "tblExample"]
+        self.auth = dict(code=0, tenant_access_token="tenant_sentinel", expire=7200)
+        for target in (patch.dict(os.environ, {"TEST_ID": "app", "TEST_SECRET": "private_sentinel"}),
+                       patch("subprocess.run", side_effect=AssertionError("Unexpected CLI"))):
+            target.start()
+            self.addCleanup(target.stop)
+        network = patch("http.client.HTTPSConnection")
+        self.connection = network.start().return_value
+        self.addCleanup(network.stop)
+
+    def invoke(self, args, responses, success=True):
+        self.config.write_text(json.dumps({"issueTracker": self.tracker}))
+        response = self.connection.getresponse.return_value
+        response.status = 200
+        response.read.side_effect = [r if isinstance(r, Exception) else json.dumps(r) for r in responses]
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            status = lark_bot.main(["--project", str(self.root), *args])
+        self.assertEqual(status == 0, success, out.getvalue())
+        self.assertNotIn("sentinel", out.getvalue())
+        result = json.loads(out.getvalue())
+        self.assertEqual(result["ok"], success)
+        return result
+
+    def test_invalid_app_never_falls_back(self):
+        for app in [None, {}, False, {"appIdEnv": "TEST_ID"},
+                    dict(self.app, appSecretEnv="UNSET_TEST_KEY")]:
+            self.tracker["app"] = app
+            self.assertEqual(self.invoke(["base", "+table-get", *self.base], [], False)
+                             ["error"]["type"], "configuration")
+        self.connection.request.assert_not_called()
+
+    def test_custom_environment_and_history(self):
+        result = self.invoke(["base", "+record-history-list", *self.base, "--record-id", "rec1",
+                              "--max-version", "42"], [self.auth, dict(code=0, data={"items": []})])
+        self.assertEqual(result["identity"], "bot")
+        auth, history = self.connection.request.call_args_list
+        self.assertEqual(json.loads(auth.args[2]), dict(app_id="app", app_secret="private_sentinel"))
+        self.assertIn("/record_history?", history.args[1])
+        self.assertIn("max_version=42", history.args[1])
+        self.assertEqual(history.args[3]["Authorization"], "Bearer tenant_sentinel")
+
+    def test_auth_failure_is_terminal(self):
+        self.invoke(["base", "+table-get", *self.base], [dict(code=101, msg="private_sentinel")], False)
+        self.assertEqual(self.connection.request.call_count, 1)
+
+    def test_uncertain_update_is_not_retried(self):
+        result = self.invoke(["base", "+record-upsert", *self.base, "--record-id", "rec1",
+                              "--json", '{"fldA":"done"}'], [self.auth, TimeoutError()], False)
+        self.assertTrue(result["error"]["write_may_have_occurred"])
+        self.assertEqual(self.connection.request.call_count, 2)
+        self.assertEqual(self.connection.request.call_args.args[0], "PATCH")
+
+    def test_comment_anchor_and_reply(self):
+        content = json.dumps([dict(type="mention_user", mention_user="ou_test"),
+                              dict(type="text", text="\nHello")])
+        self.invoke(["drive", "+add-comment", "--doc", "sample", "--type", "bitable",
+                     "--block-id", "tblA!recA!vewA", "--content", content],
+                    [self.auth, dict(code=0, data={"comment_id": "123"})])
+        payload = json.loads(self.connection.request.call_args.args[2])
+        self.assertEqual(payload["anchor"]["base_record_id"], "recA")
+        self.assertEqual(payload["reply_elements"], json.loads(content))
+        self.invoke(["drive", "+add-reply", "--token", "sample", "--type", "bitable",
+                     "--comment-id", "123", "--content", content],
+                    [self.auth, dict(code=0, data={"reply_id": "456"})])
+        elements = json.loads(self.connection.request.call_args.args[2])["content"]["elements"]
+        self.assertEqual(elements[0]["person"]["user_id"], "ou_test")
+        self.assertEqual(elements[1]["text_run"]["text"], "\nHello")
+
+    def test_multipart_append_reuses_token(self):
+        path = self.root / "file.txt"
+        path.write_bytes(b"abc")
+        with patch.object(feishu_api, "PART_THRESHOLD", 2):
+            self.invoke(["base", "+record-upload-attachment", *self.base, "--record-id", "rec1",
+                         "--field-id", "fld1", "--file", str(path)],
+                        [self.auth, dict(code=0, data=dict(type="attachment")),
+                         dict(code=0, data=dict(upload_id="id", block_size=2, block_num=2)),
+                         dict(code=0), dict(code=0), dict(code=0, data=dict(file_token="token")),
+                         dict(code=0, data={})])
+        calls = self.connection.request.call_args_list
+        self.assertEqual(len(calls), 7)
+        self.assertIn(b"\r\nab\r\n", calls[3].args[2])
+        self.assertTrue(calls[-1].args[1].endswith("/append_attachments"))
+        self.assertEqual(json.loads(calls[-1].args[2])["attachments"]["rec1"]["fld1"],
+                         [{"file_token": "token"}])

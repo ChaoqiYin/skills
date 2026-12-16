@@ -1,6 +1,6 @@
 # 需求管理配置
 
-项目配置为 `.bottack/models.json` 中的 `issueTracker`。默认结构见插件根目录 [models.json](../../../models.json)。角色分工和需求管理使用同一份项目配置。
+项目配置为 `.bottack/config.json` 中的 `issueTracker`。默认结构见插件根目录 [config.json](../../../config.json)。角色分工和需求管理使用同一份项目配置。
 
 ## 启用与定位
 
@@ -22,6 +22,28 @@
 未填写 `issueTracker` 时视为未启用。已选择 `lark-base` 但缺少目标或访问权限时，标记需求管理配置未完成，不改回 `none`。
 
 未启用飞书时，最终阻塞也使用本地交接目录，不会因此发起远端操作。交接脚本校验目录在项目内，拒绝绝对路径及指向项目外部的路径。首次保存交接时才创建目录，不为初始化生成空交接。
+
+## 接入方式
+
+启用 `lark-base` 时，省略 `issueTracker.app` 使用本地命令行。直连时在 `issueTracker` 内加入以下成员。两个值是不同的环境变量名，由运行环境注入实际的自建应用标识和密钥。空对象、空值、变量缺失、认证或请求失败均停止，不切换方式。禁止输出环境变量值。
+
+```json
+{
+  "app": {
+    "appIdEnv": "FEISHU_APP_ID",
+    "appSecretEnv": "FEISHU_APP_SECRET"
+  }
+}
+```
+
+直连只需 Python 3 标准库和到 `open.feishu.cn` 的网络。统一运行 `python3 "$tracker_skill_directory/scripts/lark_bot.py" --project "$project_root" 域 操作 参数`。读取返回的 `data`，按服务端分页结果继续取数。仅使用已核验的资源标识。以下为直连支持的操作。
+
+- 普通表格链接取路径中的表格标识及查询中的表和视图标识。知识库链接先用 `base +wiki-get --token` 核验节点类型和目标标识。
+- 其余 `base` 操作传 `--base-token`，除 `+table-list` 外再传 `--table-id`。可用 `+table-get`、`+view-list`、`+view-get --view-id`、`+field-list`、`+field-get --field-id`。字段创建、更新、删除仅走重置脚本。
+- `+record-list` 可带 `--view-id`。列表用 `--offset` 和 `--limit` 翻页。`+record-search --json` 接受包含 keyword、search_fields、offset、limit 的查询对象。`+record-get --record-id` 读取单条。`+record-upsert --json` 提交字段标识与值的对象，更新必须携带 `--record-id`。`+record-history-list --record-id` 用 `--max-version` 传下一页版本。附件按交付流程操作。
+- `drive +list-comments --type bitable --token` 传表格标识，默认未解决，补查用 `--solved-status all`。按记录锚点筛选。读取回复用 `+list-replies` 并传 `--comment-id`，两者用 `--page-token` 翻页。
+- 发布用 `drive +add-comment --type bitable --doc` 传表格标识，另传 `--block-id` 指定表、记录、视图。回复用 `drive +add-reply --type bitable --token` 传表格标识和 `--comment-id`。两者都用 `--content` 传数组，如 `[{"type":"mention_user","mention_user":"ou_example"},{"type":"text","text":"\nExample"}]`。遵守评论授权和回读规则。
+- `contact +user-get --user-id` 按应用内的 open_id 核验人员。
 
 ## 附件列改名
 

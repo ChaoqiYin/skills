@@ -1,6 +1,6 @@
 # 项目仓库授权
 
-项目根目录的 `.bottack/models.json` 用 `repository.authorization` 保存用户确认的长期授权。它只适用于当前项目的代码仓库。飞书授权、账号登录和仓库访问能力各自独立。配置不保存凭据。
+项目根目录的 `.bottack/config.json` 用 `repository.authorization` 保存用户确认的长期授权。它只适用于当前项目的代码仓库。飞书授权、账号登录和仓库访问能力各自独立。配置不保存凭据。
 
 ## 初始化与调整
 

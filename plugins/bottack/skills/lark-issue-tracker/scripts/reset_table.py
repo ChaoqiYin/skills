@@ -2,6 +2,7 @@
 """Reset one configured task table and enable project operations after verification."""
 
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -34,7 +35,8 @@ def schema(table):
 
 def call(tracker, command, *args):
     result = subprocess.run(
-        [sys.executable, str(SCRIPT.with_name("lark_bot.py")), "base", command,
+        [sys.executable, str(SCRIPT.with_name("lark_bot.py")), "--project", str(tracker.project),
+         "--config-sha256", tracker.digest, "base", command,
          "--base-token", tracker["baseToken"], "--table-id", tracker["tableId"], *args],
         stdout=subprocess.PIPE, text=True, check=True,
     )
@@ -139,10 +141,16 @@ def save(path, original, config):
         raise ValueError("Saved configuration verification failed")
 
 
+class Tracker(dict):
+    """Keep the project path out of the serialized configuration."""
+
+
 def reset(path, apply, attachments_only=False):
     original = path.read_bytes()
     config = json.loads(original)
-    tracker = config["issueTracker"]
+    tracker = config["issueTracker"] = Tracker(config["issueTracker"])
+    tracker.project = path.absolute().parents[1]
+    tracker.digest = hashlib.sha256(original).hexdigest()
     if (tracker.get("provider") != "lark-base" or tracker.get("identity") != "bot"
             or not all(tracker.get(k) for k in ("url", "baseToken", "tableId", "viewId"))):
         raise ValueError("Configure the bot, table URL, baseToken, tableId and viewId first")
@@ -208,7 +216,7 @@ def main():
                         help="Delete extra and mismatched fields with their data and enable all four operations")
     args = parser.parse_args()
     try:
-        reset(args.project / ".bottack/models.json", args.apply, args.attachments_only)
+        reset(args.project / ".bottack/config.json", args.apply, args.attachments_only)
     except subprocess.CalledProcessError as error:
         return error.returncode
     except (OSError, ValueError, KeyError, TypeError) as error:

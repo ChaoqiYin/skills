@@ -5,12 +5,12 @@ description: 使用飞书多维表格管理需求和问题，维护记录、状�
 
 # 管理飞书需求
 
-读取项目 `.bottack/models.json` 中的 `issueTracker`，使用配置指定的多维表格。需求保存在记录中，讨论保存在该记录的评论中。
+读取项目 `.bottack/config.json` 中的 `issueTracker`，使用配置指定的多维表格。需求保存在记录中，讨论保存在该记录的评论中。
 
 ## 一、读取配置与任务
 
 1. 读取 [需求管理配置](references/configuration.md)。未启用时，由 `setup-bot` 配置。目标、字段或权限缺失时，报告缺少的内容，继续不依赖飞书的已授权工作。
-2. 读取 `lark-base`、`lark-drive` 和 `lark-shared`，需要核验人员标识时再读取 `lark-contact`。先检查简报传递的已定位绝对路径，没有可读路径时从当前技能列表按名称查找。缺少依赖时报告对应能力，不假设它们安装在本插件内。
+2. 存在 `issueTracker.app` 时按[接入方式](references/configuration.md#接入方式)使用内置接口，跳过外部飞书技能检查。仅省略该成员时读取 `lark-base`、`lark-drive` 和 `lark-shared`，需要核验人员标识时再读取 `lark-contact`。先检查简报传递的已定位绝对路径，没有可读路径时从当前技能列表按名称查找。缺少依赖时报告对应能力，不假设它们安装在本插件内。
 3. 通过实际接口解析多维表格、数据表、记录和评论视图。任务编号是展示值，操作使用真实资源 ID。任务链接必须属于配置和授权范围。
 4. 读取需求、验收条件、依赖、当前状态及相关评论。按接口处理分页。状态冲突、取消、重开或责任变更时，补读记录历史和已解决的讨论。
 
@@ -21,17 +21,17 @@ description: 使用飞书多维表格管理需求和问题，维护记录、状�
 所有需求读取、更新、评论、回复和人员查询都通过 [lark_bot.py](scripts/lark_bot.py) 执行：
 
 ```bash
-python3 "$tracker_skill_directory/scripts/lark_bot.py" base +record-get \
+python3 "$tracker_skill_directory/scripts/lark_bot.py" --project "$project_root" base +record-get \
 	--base-token "$base_token" --table-id "$table_id" --record-id "$record_id"
 ```
 
-`tracker_skill_directory` 是本技能目录的绝对路径。脚本固定追加 `--as bot --format json`，核对响应身份，保留失败退出码。它只允许 `base`、`drive` 和 `contact`，不接受身份、输出格式、过滤或输出文件参数。业务 JSON 参数仍可传入。
+`tracker_skill_directory` 是本技能目录的绝对路径。脚本从指定项目根目录（默认当前目录）读取配置。应用直连固定使用租户凭证，命令行模式固定追加 `--as bot --format json`，核对响应身份，保留失败退出码。它只允许 `base`、`drive` 和 `contact`，不接受身份、输出格式、过滤或输出文件参数。业务 JSON 参数仍可传入。
 
-调用前读取对应命令帮助或 schema。`lark-base` 示例中的用户身份和 NDJSON 输出不适用于此流程。保留 JSON 信封，以 `ok`、`identity` 和退出码判断结果。
+仅命令行模式调用前读取对应命令帮助或 schema。`lark-base` 示例中的用户身份和 NDJSON 输出不适用于此流程。保留 JSON 信封，以 `ok`、`identity` 和退出码判断结果。
 
 机器人缺少权限时，记录缺少的 scope 或资源访问权限。不得切换为用户身份、重新登录或更改全局认证。人员标识使用任务字段或配置中已核验的 ID，不用仅支持用户身份的姓名搜索补齐。
 
-脚本每次只调用一次 CLI，不重试写入。响应无法核验时，先查远端实际结果再决定是否重试。退出码 `10` 按 CLI 的确认流程处理，不自动追加确认参数。
+命令行模式每次只调用一次 CLI。两种模式都不重试写入，不自动切换。响应无法核验时，先查远端实际结果再决定是否重试。退出码 `10` 按 CLI 的确认流程处理，不自动追加确认参数。
 
 ### 评论与回复
 

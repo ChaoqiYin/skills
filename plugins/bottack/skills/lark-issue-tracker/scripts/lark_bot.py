@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Run one Lark CLI command using lark-shared's bot JSON output contract."""
+"""Route project operations to Feishu or the local bot CLI."""
 
+import hashlib
 import json
+from pathlib import Path
 import re
 import subprocess
 import sys
@@ -9,7 +11,7 @@ import sys
 
 DOMAINS = frozenset({"base", "drive", "contact"})
 SECRET_KEYS = frozenset({
-    "appsecret", "app_secret", "accesstoken", "access_token",
+    "tenant_access_token", "appsecret", "app_secret", "accesstoken", "access_token",
     "refreshtoken", "refresh_token", "authorization", "client_secret",
 })
 BEARER_HEADER = re.compile(
@@ -86,6 +88,14 @@ def parse_envelope(raw, expected_ok):
 
 
 def main(arguments):
+    project = Path.cwd()
+    if arguments[:1] == ["--project"] and len(arguments) > 1:
+        project = Path(arguments[1])
+        arguments = arguments[2:]
+    digest = None
+    if arguments[:1] == ["--config-sha256"] and len(arguments) > 1:
+        digest = arguments[1]
+        arguments = arguments[2:]
     if arguments[:1] == ["--"]:
         arguments = arguments[1:]
     if (
@@ -101,6 +111,30 @@ def main(arguments):
             "Expected base, drive, or contact and a command. Identity, format, "
             "filter, output redirection, and internal separator options are forbidden.",
         )
+    try:
+        raw = (project / ".bottack/config.json").read_bytes()
+        if digest is not None and hashlib.sha256(raw).hexdigest() != digest:
+            return reject("configuration", "Project configuration changed during reset.")
+        config = json.loads(raw)
+        tracker = config["issueTracker"]
+        if (not isinstance(tracker, dict) or tracker.get("provider") != "lark-base"
+                or tracker.get("identity") != "bot"):
+            raise ValueError
+    except (OSError, ValueError, KeyError, TypeError):
+        return reject("configuration", "Expected an enabled bot in .bottack/config.json.")
+    if "app" in tracker:
+        from feishu_api import Client, Failure, execute
+        client = None
+        try:
+            client = Client(tracker["app"])
+            data = execute(client, arguments)
+            emit({"ok": True, "identity": "bot", "data": data}, sys.stdout)
+            return 0
+        except Failure as error:
+            return reject(error.kind, str(error), error.status, bool(client and client.writing))
+        except (ValueError, KeyError, TypeError, OSError, IndexError, AttributeError):
+            return reject("api_error", "Invalid arguments, file or API response.", 1,
+                          bool(client and client.writing))
     try:
         result = subprocess.run(
             ["lark-cli", *arguments, "--as", "bot", "--format", "json"],

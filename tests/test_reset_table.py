@@ -17,8 +17,8 @@ class TableResetTests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        self.path = Path(folder.name) / "models.json"
-        config = json.loads((PLUGIN / "models.json").read_text())
+        self.path = Path(folder.name) / "config.json"
+        config = json.loads((PLUGIN / "config.json").read_text())
         config["repository"]["authorization"]["commit"] = True
         tracker = config["issueTracker"]
         tracker.update(provider="lark-base", url="https://example.org", baseToken="base",

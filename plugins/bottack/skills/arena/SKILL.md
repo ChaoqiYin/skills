@@ -5,7 +5,7 @@ description: 为同一个问题获取多个独立方案，交由 judge 比较，
 
 # 比较独立方案
 
-读取 [角色定义](../bot-mode/references/roles.md) 和 [辅助流程交接](../bot-mode/references/execution.md#辅助流程交接)。`coordinator` 组织流程，`candidates` 和 `judge` 的工具分工来自项目 `.bottack/models.json`，模型沿用各工具的本地设置。
+读取 [角色定义](../bot-mode/references/roles.md) 和 [辅助流程交接](../bot-mode/references/execution.md#辅助流程交接)。`coordinator` 组织流程，`candidates` 和 `judge` 的工具分工来自项目 `.bottack/config.json`，模型沿用各工具的本地设置。
 
 ## 一、明确比较标准
 

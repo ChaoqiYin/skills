@@ -6,7 +6,7 @@ description: 按项目角色分工调用 Codex 或 Claude Code，协调工程任
 
 # 编排工程任务
 
-读取项目根目录 `.bottack/models.json`，按角色分派任务。执行工具沿用本地的模型、认证、权限和环境设置。
+读取项目根目录 `.bottack/config.json`，按角色分派任务。执行工具沿用本地的模型、认证、权限和环境设置。
 
 完整读取[角色定义](references/roles.md)和[自主执行](../autonomous-execution/SKILL.md)。按角色职责执行，请求确认或报告阻塞前先核对自主执行规则。
 
@@ -16,7 +16,7 @@ description: 按项目角色分工调用 Codex 或 Claude Code，协调工程任
 
 1. 简报中的 `role` 为 `coordinator` 时，核对项目根目录、配置路径和执行工具。指定辅助技能及阶段时，先按 [辅助流程交接](references/execution.md#辅助流程交接) 检查适用规则，再读取该技能并继续指定流程；否则进入下方协调流程。
 2. `role` 为其他已定义角色时，读取 [任务会话契约](worker.md)，只执行分配的任务。即使启动提示要求加载本入口，也保持该职责，不进入协调流程。
-3. 直接收到用户任务时，确定目标、交付物和授权范围。定位项目根目录，读取 [角色与工具配置](references/agents.md) 和项目 `.bottack/models.json`。配置缺失或失效时使用 `setup-bot`。
+3. 直接收到用户任务时，确定目标、交付物和授权范围。定位项目根目录，读取 [角色与工具配置](references/agents.md) 和项目 `.bottack/config.json`。配置缺失或失效时使用 `setup-bot`。
 4. 读取配置后，应用用户本次指定的角色调整。按 [调用与交接](references/execution.md) 启动 `coordinator`，传入角色分工和本技能绝对路径。用户指定辅助技能时，同时传递该技能路径、阶段和授权。发起会话收集结果并反馈用户。
 
 当前会话已使用指定工具承担 `coordinator` 时，直接继续协调流程。任务已交接时，等待原会话返回。必要工具不可用时，完成不依赖它的准备；仍无法继续时，由发起会话按第六节保存交接并反馈原需求。

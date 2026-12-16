@@ -5,7 +5,7 @@ description: 将任务按范围并行分派，或让多个独立会话完成同�
 
 # 并行分派任务
 
-读取 [角色定义](../bot-mode/references/roles.md) 和 [辅助流程交接](../bot-mode/references/execution.md#辅助流程交接)，按项目 `.bottack/models.json` 选择各任务的工具。
+读取 [角色定义](../bot-mode/references/roles.md) 和 [辅助流程交接](../bot-mode/references/execution.md#辅助流程交接)，按项目 `.bottack/config.json` 选择各任务的工具。
 
 ## 一、确定分工
 

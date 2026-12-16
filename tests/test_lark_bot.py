@@ -30,6 +30,9 @@ class WrapperProcessTests(unittest.TestCase):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
         root = Path(self.directory.name)
+        (root / ".bottack").mkdir()
+        self.config = root / ".bottack/config.json"
+        self.config.write_text(json.dumps({"issueTracker": {"provider": "lark-base", "identity": "bot"}}))
         self.calls = root / "calls.jsonl"
         self.response = root / "response.json"
         executable = root / "lark-cli"
@@ -50,7 +53,7 @@ class WrapperProcessTests(unittest.TestCase):
         }))
         return subprocess.run(
             [sys.executable, str(WRAPPER), *arguments],
-            capture_output=True, text=True, env=self.environment, check=False,
+            capture_output=True, text=True, cwd=self.directory.name, env=self.environment, check=False,
         )
 
     def recorded_calls(self):
@@ -86,6 +89,12 @@ class WrapperProcessTests(unittest.TestCase):
                     domain, "+list", "--as", "bot", "--format", "json",
                 ])
         self.assertEqual(len(self.recorded_calls()), 3)
+
+    def test_missing_or_changed_config_cannot_select_cli(self):
+        self.assert_local_error(self.run_wrapper(["--config-sha256", "changed", "base", "+list"]), 2)
+        self.config.unlink()
+        self.assert_local_error(self.run_wrapper(["base", "+list"]), 2)
+        self.assertEqual(self.recorded_calls(), [])
 
     def test_forbidden_arguments_do_not_start_the_cli(self):
         cases = [

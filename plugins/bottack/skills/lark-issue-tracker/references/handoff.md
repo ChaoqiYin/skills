@@ -4,7 +4,7 @@
 
 ## 文件与标识
 
-脚本从项目 `.bottack/models.json` 读取 `issueTracker.handoffDirectory`，默认使用 `.bottack/handoffs`。尚未生成项目配置时也使用该默认目录。目录必须位于项目内，不能指向插件安装目录或项目外部。
+脚本从项目 `.bottack/config.json` 读取 `issueTracker.handoffDirectory`，默认使用 `.bottack/handoffs`。尚未生成项目配置时也使用该默认目录。目录必须位于项目内，不能指向插件安装目录或项目外部。
 
 配置损坏或无法读取时，记录该错误，使用 `--handoff-directory .bottack/handoffs` 显式选择项目内目录。已有交接位于其他已确认目录时沿用其路径。该参数跳过配置读取，但仍检查目录在项目内。保留原配置，修复后先核对本次显式目录中的未完成交接。
 

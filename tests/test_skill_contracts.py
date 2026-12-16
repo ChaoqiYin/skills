@@ -27,7 +27,7 @@ class SkillContracts(unittest.TestCase):
                         self.assertIn(anchor, [t.lower().replace(" ", "-") for t in titles])
 
     def test_state_coverage_and_recovery_targets(self):
-        config = json.loads((PLUGIN / "models.json").read_text())["issueTracker"]
+        config = json.loads((PLUGIN / "config.json").read_text())["issueTracker"]
         labels = json.loads((TRACKER / "assets/table-ui.json").read_text())
         schema = json.loads((TRACKER / "assets/handoff.schema.json").read_text())
         delivery = (TRACKER / "references/delivery.md").read_text()

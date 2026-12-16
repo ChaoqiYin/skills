@@ -15,7 +15,7 @@ RESTRICTED = {"merge", "forcePush", "pushProtectedBranch", "deploy"}
 class RepositoryTests(unittest.TestCase):
     def check(self, config, *args, code=0):
         with tempfile.TemporaryDirectory() as folder:
-            path = Path(folder) / "models.json"
+            path = Path(folder) / "config.json"
             original = json.dumps(config)
             path.write_text(original)
             result = subprocess.run([sys.executable, SCRIPT, path, *args],
@@ -26,7 +26,7 @@ class RepositoryTests(unittest.TestCase):
                 return json.loads(result.stdout)
 
     def test_template_and_legacy_projects_start_disabled(self):
-        template = json.loads((PLUGIN / "models.json").read_text())
+        template = json.loads((PLUGIN / "config.json").read_text())
         expected = dict.fromkeys(DELIVERY | RESTRICTED, False)
         self.assertEqual(template["repository"]["authorization"], expected)
         del template["repository"]

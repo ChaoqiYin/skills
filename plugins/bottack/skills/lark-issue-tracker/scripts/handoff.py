@@ -158,7 +158,7 @@ def now():
 
 def handoff_directory(project_root, override=None):
     root = Path(project_root).resolve(strict=True)
-    configuration_path = root / ".bottack/models.json"
+    configuration_path = root / ".bottack/config.json"
     directory = override if override is not None else ".bottack/handoffs"
     if override is None and configuration_path.exists():
         configuration = load_json(configuration_path)

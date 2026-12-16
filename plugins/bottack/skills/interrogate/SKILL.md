@@ -5,7 +5,7 @@ description: 对指定设计、分支或改动进行独立评审，用本地运�
 
 # 独立检查改动
 
-读取 [角色定义](../bot-mode/references/roles.md) 和 [辅助流程交接](../bot-mode/references/execution.md#辅助流程交接)。使用项目 `.bottack/models.json` 中的 `review` 工具，产品代码保持只读。
+读取 [角色定义](../bot-mode/references/roles.md) 和 [辅助流程交接](../bot-mode/references/execution.md#辅助流程交接)。使用项目 `.bottack/config.json` 中的 `review` 工具，产品代码保持只读。
 
 ## 一、确定范围与意图
 

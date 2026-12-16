@@ -50,7 +50,7 @@
 上传时，`attachments_field_id` 取自已核验的字段映射，`delivery_file` 指向本次文件。多个文件重复传入 `--file`，每次最多 50 个。
 
 ```bash
-python3 "$tracker_skill_directory/scripts/lark_bot.py" base +record-upload-attachment \
+python3 "$tracker_skill_directory/scripts/lark_bot.py" --project "$project_root" base +record-upload-attachment \
   --base-token "$base_token" --table-id "$table_id" --record-id "$record_id" \
   --field-id "$attachments_field_id" --file "$delivery_file"
 ```

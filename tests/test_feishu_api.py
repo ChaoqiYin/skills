@@ -49,6 +49,14 @@ class ApplicationTests(unittest.TestCase):
         self.assertEqual(result["ok"], success)
         return result
 
+    def test_template_uses_app_when_tracking_is_enabled(self):
+        self.tracker = json.loads((SCRIPTS.parents[2] / "config.json").read_text())["issueTracker"]
+        self.assertEqual(self.tracker["provider"], "none")
+        self.tracker["provider"] = "lark-base"
+        with patch.dict(os.environ, FEISHU_APP_ID="app", FEISHU_APP_SECRET="private_sentinel"):
+            self.invoke(["base", "+table-get", *self.base], [self.auth, dict(code=0, data={})])
+        self.assertEqual(self.connection.request.call_count, 2)
+
     def test_invalid_app_never_falls_back(self):
         for app in [None, {}, False, {"appIdEnv": "TEST_ID"},
                     dict(self.app, appSecretEnv="UNSET_TEST_KEY")]:

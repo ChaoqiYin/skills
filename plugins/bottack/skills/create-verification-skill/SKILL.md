@@ -5,9 +5,9 @@ description: 根据项目真实启动和操作方式生成 verify 技能，覆�
 
 # 生成项目验证技能
 
-在目标项目中生成可运行的 `verify` 技能，沿用项目已有的测试和操作工具。读取项目 `.bottack/config.json`，已有 `verification.skillPath` 或同用途技能时先检查并复用。项目配置缺失时使用 `setup-bot`，保留准备结果，不写只有验证路径的残缺配置。
+在目标项目中生成可运行的 `verify` 技能，沿用项目已有的测试和操作工具。读取项目 `.bottack/config.json`，已有 `verification.skillPath` 或同用途技能时先检查并复用。项目配置缺失时只调用[基础配置](../setup-bot/SKILL.md#基础配置)，返回后继续生成，不重复初始化或启动第二次生成。
 
-需要派工时，按 [辅助流程交接](../bot-mode/references/execution.md#辅助流程交接) 使用已有角色。产品代码修改交给 `implementation`，独立验收使用 `verification`。
+按 [辅助流程交接](../bot-mode/references/execution.md#辅助流程交接) 使用已有角色。由独立 `implementation` 会话生成或修改技能和相关文件。按[验证简报](../bot-mode/references/verification.md#验证简报)向独立 `verification` 会话提供候选技能、索引、版本和运行条件。
 
 ## 一、调查项目
 
@@ -52,7 +52,7 @@ description: 根据项目真实启动和操作方式生成 verify 技能，覆�
 
 1. 按生成的指令启动项目，检查实例，运行至少一个已映射的用户流程并保存证据。需要录屏时同步试录，按录屏技能渲染并检查成片。未试录时单独注明录屏未验证。
 2. 运行清理，确认进程和临时数据已处理，证据仍能读取。失败后也先清理本次残留，再修正流程。
-3. 通过后，将相对项目根目录的技能路径写入 `.bottack/config.json` 的 `verification.skillPath`，保留角色分工、需求管理和其他设置。
+3. 独立验证通过后，由实现会话用[配置脚本](../setup-bot/references/configuration.md)执行 `update --section verification`，传入仅含 `skillPath` 的对象。路径相对项目根目录。验证会话回读检查登记结果，初始化流程无需重复写入。
 4. 无法完成运行时，保留草稿，不登记为可用技能，不覆盖原有可用技能。将证据、尝试和恢复条件返回 `coordinator`，按统一阻塞流程保存并反馈原需求。替身环境未覆盖的真实条件须单独列出。
 
 返回生成路径、功能索引、实际命令、证据位置、清理结果和未覆盖条件。本次运行证明一个流程可用，不代表整份功能地图已完成验收。

@@ -8,7 +8,7 @@ import sys
 
 
 DELIVERY = ("commit", "push", "createPullRequest", "updatePullRequest")
-RESTRICTED = ("merge", "forcePush", "pushProtectedBranch", "deploy")
+RESTRICTED = ("forcePush", "pushProtectedBranch", "deploy")
 
 
 def authorization(config):

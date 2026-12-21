@@ -24,7 +24,6 @@
       "push": false,
       "createPullRequest": false,
       "updatePullRequest": false,
-      "merge": false,
       "forcePush": false,
       "pushProtectedBranch": false,
       "deploy": false
@@ -62,6 +61,7 @@
       "blocked": null,
       "in_review": null,
       "awaiting_acceptance": null,
+      "awaiting_merge": null,
       "done": null,
       "cancelled": null
     },

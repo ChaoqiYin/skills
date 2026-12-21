@@ -17,7 +17,7 @@
 | `authorization` | 当前请求或项目指令授予的操作及范围 |
 | `decisionMakers` | 可处理业务决定的人员 ID、决定范围和权限来源 |
 | `acceptanceRule` | 完成验收的规则或项目文档位置 |
-| `handoffDirectory` | 项目内的持久交接目录，默认为 `.bottack/handoffs`，文件使用 [固定交接格式](handoff.md) |
+| `handoffDirectory` | 项目内的持久交接目录，默认为 `.bottack/handoffs`，文件使用 [固定交接格式](../../bot-mode/references/handoff.md) |
 
 未填写 `issueTracker` 时视为未启用。已选择 `lark-base` 但缺少目标或访问权限时，标记需求管理配置未完成，不改回 `none`。
 
@@ -40,7 +40,12 @@
 }
 ```
 
-在项目的 `.bottack/.env` 中填写实际值，勿提交此文件。
+先通过[配置管理脚本](../../setup-bot/scripts/config.py)保存已选接入方式。直连时运行以下命令，把凭据文件加入忽略规则，缺少时先建立空白模板。用户在本地填写实际值，不在聊天中索取或显示密钥。
+
+```bash
+python3 "$tracker_skill_directory/scripts/credentials.py" --project "$project_root"
+```
+
 
 ```dotenv
 FEISHU_APP_ID=
@@ -60,31 +65,39 @@ FEISHU_APP_SECRET=
 - 发布用 `drive +add-comment --type bitable --doc` 传表格标识，另传 `--block-id` 指定表、记录、视图。回复用 `drive +add-reply --type bitable --token` 传表格标识和 `--comment-id`。两者都用 `--content` 传数组，如 `[{"type":"mention_user","mention_user":"ou_example"},{"type":"text","text":"\nExample"}]`。遵守评论授权和回读规则。
 - `contact +user-get --user-id` 按应用内的 open_id 核验人员。
 
-## 附件列改名
+## 核验与保存
 
-已有项目只改名时，先用第一条命令预览，确认授权和目标后执行第二条。保留字段 ID、已有文件、其他列和授权。脚本回读成功后把 `fields.recordings` 替换为 `fields.attachments`。新旧列同时存在时停止，避免误删文件。
+1. 复用已确认的表链接，缺少时询问。以机器人身份核验多维表格、数据表、评论视图和访问能力。通过[配置脚本](../../setup-bot/scripts/config.py)保存真实的 `url`、`baseToken`、`tableId`、`viewId`。更换目标时清空原字段映射、状态及授权，重新核实人员与业务决定权限。
+2. 仅切换接入方式时保留目标、表结构、映射和已有授权，只读复核机器人访问能力和人员标识。命令行模式在更新时传 `{"app":null}` 移除直连设置。重复初始化或调整角色不重置已有表。
+3. 首次启用或明确要求重置时按下节预览，取得对应授权后再应用。其他情况只读核验字段和状态，缺项时报告未完成。项目授权与平台权限分开核验，禁止试写或试发提及。
+
+向下列命令的标准输入传入只包含本次变更的模块对象，例如 `{"authorization":{"comment":false}}`。完成配置后执行检查。命令中的 `config_script` 为配置脚本绝对路径。
 
 ```bash
-python3 "$tracker_skill_directory/scripts/reset_table.py" --project "$project_root" --attachments-only
-python3 "$tracker_skill_directory/scripts/reset_table.py" --project "$project_root" --attachments-only --apply
+python3 "$config_script" "$project_root/.bottack/config.json" update --section issueTracker < "$patch_file"
+python3 "$config_script" "$project_root/.bottack/config.json" check --section issueTracker
 ```
+
+## 待合并状态
+
+将 `issueTracker.states.awaiting_merge` 映射到**任务状态**列的**待合并**选项。核对映射后，协调者按[待合并流程](delivery.md#待合并)处理合并请求。
 
 ## 标准重置
 
-从项目配置读取已核验的目标表和视图。将 `tracker_skill_directory` 设为本技能目录的绝对路径，`project_root` 设为项目根目录。第一条命令预览，第二条应用同一个重置方案。
+从项目配置读取已核验的目标表和视图。将 `tracker_skill_directory` 设为本技能目录的绝对路径，`project_root` 设为项目根目录。先预览并核对目标、主字段、删除、修改和新增列。告知用户删除列会丢失数据。备份后按授权执行第二条命令，`digest` 取自已确认的预览。项目配置、字段定义或方案发生变化时脚本会拒绝执行，重新预览并核实范围。
 
 ```bash
 python3 "$tracker_skill_directory/scripts/reset_table.py" --project "$project_root"
-python3 "$tracker_skill_directory/scripts/reset_table.py" --project "$project_root" --apply
+python3 "$tracker_skill_directory/scripts/reset_table.py" --project "$project_root" --apply "$digest"
 ```
 
-[任务表模板](../assets/table-ui.json)固定九列。主字段“文本”直接保存标题，逻辑键为 `title`。任务编号自动生成。任务状态和优先级用单选，负责人用单人。需求详情和验收标准分别用文本列。前置任务单向关联本表，由协调者[判断并回写](../SKILL.md#判断并回写前置任务)。“交付附件”是唯一的附件列，统一存放校验录屏、高清架构图和其他交付文件。
+[任务表模板](../assets/table-ui.json)固定九列。主字段“文本”直接保存标题，逻辑键为 `title`。任务编号自动生成。任务状态和优先级用单选，负责人用单人。需求详情和验收标准分别用文本列。前置任务单向关联本表，由协调者[判断并回写](dependencies.md#判断并回写前置任务)。“交付附件”是唯一的附件列，统一存放校验录屏、高清架构图和其他交付文件。
 
 进展只通过原记录评论发送。不另外创建任务标题、最新进展或后续任务列。
 
-强制重置要求接口明确标记唯一主字段，缺失或冲突时停止。脚本忽略旧映射，将主字段设为“文本”，原地改名旧录屏附件列，保留符合模板的列。删除其他列后补建缺失列。删除列会丢失其中的数据。脚本不迁移旧标题，也不回滚远端变更。执行前核对预览并备份，部分失败时重新预览。
+脚本要求接口明确标记唯一主字段，将它设为“文本”，保留符合模板的列，删除其他列并补建缺失列。预览校验不能锁定远端表，重置期间避免其他人修改表结构。部分失败时不自动回滚，核对已执行的变更后重新预览。
 
-重置并核验成功后写回真实字段 ID 和状态，同时开启下列四项项目授权。保留已有范围、停止条件和验收规则，缺省范围为目标表，默认要求评审和验收通过。平台侧机器人权限仍需由飞书授予。重置本身不触发任务执行或发送消息。
+核验成功后，脚本通过[配置管理脚本](../../setup-bot/scripts/config.py)写回真实字段 ID 和状态映射。重置不修改授权、范围、停止条件或验收规则。
 
 ## 授权与业务决定
 
@@ -100,7 +113,7 @@ python3 "$tracker_skill_directory/scripts/reset_table.py" --project "$project_ro
 | `comment` | 是否允许发送进展评论或回复记录评论 |
 | `mention` | 是否允许在记录评论中提及责任人 |
 
-四项操作默认 `false`，来源、范围和停止条件默认 `null`。应用标准重置时按上述授权写入，不根据表格访问权推断授权。当前请求已明确授权的操作可用于本次任务，并随简报传递。持久授权变更才写入配置。范围无法判定时先报告缺口。
+四项操作默认 `false`，来源、范围和停止条件默认 `null`。初始化时可一次确认表结构与授权，分别保存。仅重置表格时保留全部授权。当前请求已明确授权的操作可用于本次任务，并随简报传递。持久授权变更才写入配置。范围无法判定时先报告缺口。
 
 `decisionMakers` 的每项包含 `personId`、`decisions` 和 `source`。`personId` 是已核验人员 ID，`decisions` 是其可决定的事项列表，`source` 是该权限的依据。任务人员字段也可用于定位，但必须核实其对当前事项的权限。业务回复不替代工具确认或账号持有人的授权。
 

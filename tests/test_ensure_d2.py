@@ -16,11 +16,13 @@ spec.loader.exec_module(d2)
 
 
 class D2Tests(unittest.TestCase):
-    def test_setup_and_render_share_installer(self):
-        for skill in ("setup-bot", "architecture-diagram"):
-            doc = (SKILLS / skill / "SKILL.md").read_text(encoding="utf-8")
-            command = doc.split("python3 ", 1)[1].split("ensure_d2.py", 1)[0]
-            self.assertEqual((SKILLS / skill / (command + "ensure_d2.py")).resolve(), SCRIPT)
+    def test_setup_defers_installation_until_rendering(self):
+        for page in (SKILLS / "setup-bot").rglob("*.md"):
+            with self.subTest(page=page):
+                self.assertNotIn("ensure_d2.py", page.read_text(encoding="utf-8"))
+        render = SKILLS / "architecture-diagram"
+        command = f"python3 {SCRIPT.relative_to(render).as_posix()}"
+        self.assertIn(command, (render / "SKILL.md").read_text(encoding="utf-8"))
 
     @patch.object(d2, "urlopen")
     def test_system_version_skips_download(self, download):

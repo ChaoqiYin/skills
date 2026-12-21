@@ -9,7 +9,7 @@ import unittest
 PLUGIN = Path(__file__).resolve().parents[1] / "plugins/bottack"
 SCRIPT = PLUGIN / "skills/setup-bot/scripts/repository.py"
 DELIVERY = {"commit", "push", "createPullRequest", "updatePullRequest"}
-RESTRICTED = {"merge", "forcePush", "pushProtectedBranch", "deploy"}
+RESTRICTED = {"forcePush", "pushProtectedBranch", "deploy"}
 
 
 class RepositoryTests(unittest.TestCase):
@@ -25,7 +25,7 @@ class RepositoryTests(unittest.TestCase):
             if code != 2:
                 return json.loads(result.stdout)
 
-    def test_template_and_legacy_projects_start_disabled(self):
+    def test_repository_grants_default_to_disabled(self):
         template = json.loads((PLUGIN / "config.json").read_text())
         expected = dict.fromkeys(DELIVERY | RESTRICTED, False)
         self.assertEqual(template["repository"]["authorization"], expected)
@@ -49,6 +49,7 @@ class RepositoryTests(unittest.TestCase):
 
     def test_reject_invalid_grants(self):
         for grants in [{"push": "false"}, {"commit": 1}, {"unknown": True}, None,
+                       {"merge": False}, {"merge": True},
                        *({key: True} for key in RESTRICTED)]:
             with self.subTest(grants=grants):
                 self.check({"repository": {"authorization": grants}}, code=2)

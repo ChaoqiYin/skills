@@ -1,0 +1,152 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Bottack project configuration",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "tools", "roles"],
+  "properties": {
+    "version": {"const": 1},
+    "envFile": {"$ref": "#/$defs/text"},
+    "tools": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "codex": {"$ref": "#/$defs/tool"},
+        "claude": {"$ref": "#/$defs/tool"}
+      }
+    },
+    "roles": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["coordinator", "implementation", "diagnosis", "candidates", "judge", "review", "verification"],
+      "properties": {
+        "coordinator": {"$ref": "#/$defs/client"},
+        "implementation": {"$ref": "#/$defs/client"},
+        "diagnosis": {"$ref": "#/$defs/client"},
+        "candidates": {"type": "array", "minItems": 2, "items": {"$ref": "#/$defs/client"}},
+        "judge": {"$ref": "#/$defs/client"},
+        "review": {"$ref": "#/$defs/client"},
+        "verification": {"$ref": "#/$defs/client"}
+      }
+    },
+    "repository": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "authorization": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "commit": {"type": "boolean"},
+            "push": {"type": "boolean"},
+            "createPullRequest": {"type": "boolean"},
+            "updatePullRequest": {"type": "boolean"},
+            "forcePush": {"const": false},
+            "pushProtectedBranch": {"const": false},
+            "deploy": {"const": false}
+          }
+        }
+      }
+    },
+    "verification": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["skillPath"],
+      "properties": {"skillPath": {"$ref": "#/$defs/optionalText"}}
+    },
+    "issueTracker": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["provider"],
+      "properties": {
+        "provider": {"enum": ["none", "lark-base"]},
+        "identity": {"const": "bot"},
+        "url": {"$ref": "#/$defs/optionalText"},
+        "baseToken": {"$ref": "#/$defs/optionalText"},
+        "tableId": {"$ref": "#/$defs/optionalText"},
+        "viewId": {"$ref": "#/$defs/optionalText"},
+        "handoffDirectory": {"$ref": "#/$defs/text"},
+        "app": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["appIdEnv", "appSecretEnv"],
+          "properties": {
+            "appIdEnv": {"$ref": "#/$defs/variable"},
+            "appSecretEnv": {"$ref": "#/$defs/variable"}
+          }
+        },
+        "fields": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "title": {"$ref": "#/$defs/optionalText"},
+            "number": {"$ref": "#/$defs/optionalText"},
+            "status": {"$ref": "#/$defs/optionalText"},
+            "details": {"$ref": "#/$defs/optionalText"},
+            "acceptance": {"$ref": "#/$defs/optionalText"},
+            "priority": {"$ref": "#/$defs/optionalText"},
+            "assignee": {"$ref": "#/$defs/optionalText"},
+            "dependencies": {"$ref": "#/$defs/optionalText"},
+            "attachments": {"$ref": "#/$defs/optionalText"}
+          }
+        },
+        "states": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "pending": {"$ref": "#/$defs/optionalText"},
+            "ready": {"$ref": "#/$defs/optionalText"},
+            "in_progress": {"$ref": "#/$defs/optionalText"},
+            "blocked": {"$ref": "#/$defs/optionalText"},
+            "in_review": {"$ref": "#/$defs/optionalText"},
+            "awaiting_acceptance": {"$ref": "#/$defs/optionalText"},
+            "awaiting_merge": {"$ref": "#/$defs/optionalText"},
+            "done": {"$ref": "#/$defs/optionalText"},
+            "cancelled": {"$ref": "#/$defs/optionalText"}
+          }
+        },
+        "authorization": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "source": {"$ref": "#/$defs/optionalText"},
+            "scope": {"$ref": "#/$defs/optionalText"},
+            "stopConditions": {"$ref": "#/$defs/optionalText"},
+            "execute": {"type": "boolean"},
+            "updateRecords": {"type": "boolean"},
+            "comment": {"type": "boolean"},
+            "mention": {"type": "boolean"}
+          }
+        },
+        "decisionMakers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["personId", "decisions", "source"],
+            "properties": {
+              "personId": {"$ref": "#/$defs/text"},
+              "decisions": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/text"}},
+              "source": {"$ref": "#/$defs/text"}
+            }
+          }
+        },
+        "acceptanceRule": {"$ref": "#/$defs/optionalText"}
+      }
+    }
+  },
+  "$defs": {
+    "client": {"enum": ["codex", "claude"]},
+    "tool": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["command"],
+      "properties": {
+        "command": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/text"}}
+      }
+    },
+    "variable": {"type": "string", "pattern": "^\\$\\{[a-zA-Z_][a-zA-Z_0-9]*\\}$"},
+    "text": {"type": "string", "pattern": "\\S"},
+    "optionalText": {"type": ["string", "null"], "pattern": "\\S"}
+  }
+}

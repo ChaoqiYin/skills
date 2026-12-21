@@ -44,13 +44,13 @@ codex plugin add bottack@chaoqiyin-skills
 
 例如：请检查这个接口的并发问题，明确根因，修复后验证实际行为。
 
-启用会话 hook 后，初始化和角色分工配置路由到 `setup-bot`，工程执行路由到 `bot-mode`。简单任务可以直接处理。hook 提供入口提示，具体调用由技能执行。
+启用会话 hook 后，初始化和角色分工配置路由到 `setup-bot`，工程执行路由到 `bot-mode`。简单问答可以直接回答。所有工程修改都要分派独立的实现和验证会话，即使只改一处文案。hook 提供入口提示，具体调用由技能执行。
 
 ## 编排规则与任务会话
 
 角色键、职责和边界统一定义在 [角色定义](plugins/bottack/skills/bot-mode/references/roles.md)。各技能、配置和任务简报共用其中的固定英文键。
 
-[任务触发规则](plugins/bottack/skills/bot-mode/references/routing.md) 规定设计前置条件、实现与诊断委派、局部修改例外、独立候选比较、敏感变更评审和最终验证。`coordinator` 记录已触发条件及证据；缺少专用技能时仍完成必要动作。
+[任务触发规则](plugins/bottack/skills/bot-mode/references/routing.md) 规定设计前置条件、实现与诊断委派、局部修改分派、独立候选比较、敏感变更评审和最终验证。`coordinator` 记录已触发条件及证据；缺少专用技能时仍完成必要动作。
 
 总体调度使用 `coordinator` 指定的工具。普通入口将目标、授权范围和项目路径交给 `coordinator` 会话，由 `coordinator` 派工、整合和验收。已承担该角色的会话直接继续协调流程。
 
@@ -81,7 +81,7 @@ codex plugin add bottack@chaoqiyin-skills
 
 `setup-bot` 读取 [config.json](plugins/bottack/config.json) 中的默认工具命令和角色分工，检查本地命令，确认后保存到项目根目录 `.bottack/config.json`。所有入口共用这份项目配置。
 
-完整初始化和首次绘制高清架构图时，[安装脚本](plugins/bottack/skills/architecture-diagram/scripts/ensure_d2.py) 使用 Python 3.8+ 检查系统命令和用户缓存。缺少 D2 0.11.0 时，从官方发布页下载对应平台的压缩包，校验 SHA-256 和程序版本后保存到 `~/.bottack/tools/d2/`，保留其他版本和系统设置。支持 macOS、Linux 和 Windows 的 x64、ARM64 架构。离线环境可提前在系统搜索路径中提供该版本。
+绘制高清架构图时，[安装脚本](plugins/bottack/skills/architecture-diagram/scripts/ensure_d2.py) 使用 Python 3.8+ 检查系统命令和用户缓存。缺少 D2 0.11.0 时，从官方发布页下载对应平台的压缩包，校验 SHA-256 和程序版本后保存到 `~/.bottack/tools/d2/`，保留其他版本和系统设置。支持 macOS、Linux 和 Windows 的 x64、ARM64 架构。离线环境可提前在系统搜索路径中提供该版本。
 
 例如，`coordinator` 使用 Codex，`implementation` 使用 Claude Code，`review` 使用 Codex。`candidates` 列表至少两项，每项启动独立会话，可以使用相同或不同工具。
 
@@ -95,9 +95,9 @@ codex plugin add bottack@chaoqiyin-skills
 
 ## 项目仓库授权
 
-初始化时选择是否允许自动交付任务分支。开启后，检查通过的代码任务可自动提交、推送独立分支并创建或更新合并请求。禁止自动合并、强推、直推主分支或受保护分支及自动部署。
+用 `setup-bot` 配置[任务分支权限](plugins/bottack/skills/bot-mode/references/repository.md)。权限保存在 `.bottack/config.json` 的 `repository.authorization` 中，默认关闭。启用自动交付后，机器人先检查代码。检查通过后，机器人提交代码、推送任务分支并创建或更新合并请求。
 
-旧项目可直接请求“使用 `setup-bot` 开启当前项目的任务分支自动交付”。也可以只允许本地提交，或关闭自动交付。选择保存在 `.bottack/config.json` 的 `repository.authorization` 中，不需要改项目指令或重置飞书。未配置的操作默认关闭。详见[项目仓库授权](plugins/bottack/skills/bot-mode/references/repository.md)。
+有权人员在飞书将任务从**待验收**手动改为**待合并**，即授权机器人合并本次验收的版本。
 
 ## 项目验证技能
 
@@ -111,14 +111,13 @@ codex plugin add bottack@chaoqiyin-skills
 
 [lark-issue-tracker](plugins/bottack/skills/lark-issue-tracker/SKILL.md) 使用现有多维表格记录需求、状态、依赖和交付证据，通过记录评论讨论问题。
 
-旧表仅需将“校验录屏”改为“交付附件”时，使用[附件列改名](plugins/bottack/skills/lark-issue-tracker/references/configuration.md#附件列改名)，无需重置整表。
-
-1. 使用 `setup-bot` 启用需求管理并提供任务表链接。它解析资源 ID，按[标准重置说明](plugins/bottack/skills/lark-issue-tracker/references/configuration.md#标准重置)强制重置为九列，核验后开启自动执行、更新记录、评论和提及。重置会删除多余或定义不符的非主列及其数据，请先备份。标题直接填写在首列“文本”。前置任务可留空，协调者会在领取前[判断并回写依赖](plugins/bottack/skills/lark-issue-tracker/SKILL.md#判断并回写前置任务)。
+1. 使用 `setup-bot` 启用需求管理并提供任务表链接。它解析资源 ID，按[标准重置说明](plugins/bottack/skills/lark-issue-tracker/references/configuration.md#标准重置)预览并确认九列表结构。自动执行、更新记录、评论和提及分别按授权保存，重置表结构不会改变这些授权。重置会删除多余或定义不符的非主列及其数据，请先备份。标题直接填写在首列“文本”。前置任务可留空，协调者会在领取前[判断并回写依赖](plugins/bottack/skills/lark-issue-tracker/references/dependencies.md#判断并回写前置任务)。
 2. 配置保存到项目 `.bottack/config.json` 的 `issueTracker`。默认 `provider` 为 `none`，启用后为 `lark-base`。缺少必要信息时报告未完成，角色分工可独立完成。
-3. 协调者按[任务状态表](plugins/bottack/skills/lark-issue-tracker/references/delivery.md#按状态接续)接续任务。所有进展发到原记录评论区，有负责人时先提及。进入待评审后，协调者自动分派独立评审，通过后立即启动功能验证。两项通过后，按[交付前检查](plugins/bottack/skills/lark-issue-tracker/references/delivery-check.md)补传所需附件并发布验收报告，再转为待验收。
+3. 协调者按[任务状态表](plugins/bottack/skills/lark-issue-tracker/references/states.md#按状态接续)接续任务。所有进展发到原记录评论区，有负责人时先提及。进入待评审后，协调者自动分派独立评审，通过后立即启动功能验证。两项通过后，按[交付前检查](plugins/bottack/skills/lark-issue-tracker/references/delivery-check.md)补传所需附件并发布验收报告，再转为**待验收**。
+4. 有合并请求时，机器人等待人工将任务改为[待合并](plugins/bottack/skills/lark-issue-tracker/references/delivery.md#待合并)。下次巡检时，机器人核对授权、提交和目标分支，再执行合并。确认仓库已合并后，机器人发布完成报告并将任务改为**已完成**。无合并请求时，机器人在人工验收通过后直接发布完成报告并更新状态。
+5. 如果任务无法继续，先在授权范围内排查。仍有阻塞时，保存交接记录。飞书可用时，按授权在原记录评论区发送交接内容，并将任务改为**已阻塞**。分别核对评论、提及和状态更新权限。交接后结束该任务，其他已启动的独立任务继续运行。
 
-功能任务提交录屏，结构变化附高清架构图及评论简图。无运行场景的文档任务按验收要求提供证据。旧项目可沿用已核实的录屏附件列。同一记录、同一版本的同类报告只发一次。
-4. 工具、依赖、验证、权限、远端写入或业务决定使任务无法继续时，先在授权内修复。最终阻塞统一保存交接，并在飞书可用且有授权时通过原记录评论发送交接，单独更新 `blocked` 状态。评论与提及分别按授权执行，完成交接后结束本次任务运行。
+功能任务提交录屏，结构变化附高清架构图及评论简图。无运行场景的文档任务按验收要求提供证据。同一记录、同一版本的同类报告只发一次。
 
 首次启用飞书时，选择应用直连或本地命令行。默认选中应用直连。直连配置示例如下。
 
@@ -148,9 +147,9 @@ FEISHU_APP_SECRET=
 
 ## 阻塞交接
 
-所有最终阻塞使用 [固定 JSON 格式](plugins/bottack/skills/lark-issue-tracker/references/handoff.md)，默认保存到项目 `.bottack/handoffs/<blockerKey>.json`。任务标识与 `issueKey` 决定文件名，换会话不更换阻塞标识。
+所有最终阻塞使用 [固定 JSON 格式](plugins/bottack/skills/bot-mode/references/handoff.md)，默认保存到项目 `.bottack/handoffs/<blockerKey>.json`。任务标识与 `issueKey` 决定文件名，换会话不更换阻塞标识。
 
-[handoff.py](plugins/bottack/skills/lark-issue-tracker/scripts/handoff.py) 提供 `init`、`read`、`list`、`write` 和 `validate`，只操作本地文件。它检查结构、恢复证据和修订冲突，以锁和原子替换写入，保留原有尝试、评论 ID 与已确认远端结果。
+[handoff.py](plugins/bottack/skills/bot-mode/scripts/handoff.py) 提供 `init`、`read`、`list`、`write` 和 `validate`，只操作本地文件。它检查结构、恢复证据和修订冲突，以锁和原子替换写入，保留原有尝试、评论 ID 与已确认远端结果。
 
 记录状态更新、评论、提及和恢复状态各自保存结果。超时记为 `unknown`，先核对远端再决定重试。飞书不可用或缺少授权时，仍保留本地交接并报告未同步项。后续调用先读取未完成交接，核对技术恢复检查或业务回复、依赖及授权，再恢复任务，不创建调度服务。
 

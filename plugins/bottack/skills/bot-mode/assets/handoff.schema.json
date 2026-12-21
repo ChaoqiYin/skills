@@ -166,7 +166,8 @@
         "ready",
         "in_progress",
         "in_review",
-        "awaiting_acceptance"
+        "awaiting_acceptance",
+        "awaiting_merge"
       ]
     },
     "nextStep": {

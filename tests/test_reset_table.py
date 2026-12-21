@@ -28,7 +28,7 @@ class TableResetTests(unittest.TestCase):
         self.original = json.dumps(config)
         self.path.write_text(self.original)
         self.fields = {"fldPrimary": dict(name="Original", type="text", is_primary=True),
-                       "fldStatus": dict(name="Legacy", type="select", options=[]),
+                       "fldStatus": dict(name="Other status", type="select", options=[]),
                        "fldExtra": dict(name="Other", type="text")}
         self.table = {"id": "tblDemo"}
         self.writes = []
@@ -36,6 +36,43 @@ class TableResetTests(unittest.TestCase):
                      patch("builtins.print"), patch.object(reset.time, "sleep")):
             item.start()
             self.addCleanup(item.stop)
+
+    def apply(self):
+        reset.reset(self.path, reset.reset(self.path))
+
+    def test_invalid_configuration_stops_before_remote_access(self):
+        config = json.loads(self.original)
+        config["issueTracker"]["authorization"]["execute"] = "true"
+        self.path.write_text(json.dumps(config))
+        with self.assertRaises(ValueError):
+            reset.reset(self.path)
+        reset.call.assert_not_called()
+
+    def test_preview_is_bound_to_fields_and_target(self):
+        digest = reset.reset(self.path)
+        self.fields["fldNew"] = dict(name="New", type="text")
+        with self.assertRaisesRegex(ValueError, "Preview mismatch"):
+            reset.reset(self.path, digest)
+        del self.fields["fldNew"]
+        self.fields["fldExtra"]["type"] = "number"
+        with self.assertRaisesRegex(ValueError, "Preview mismatch"):
+            reset.reset(self.path, digest)
+        self.fields["fldExtra"]["type"] = "text"
+        self.path.write_text(self.original.replace("tblDemo", "tblOther"))
+        with self.assertRaisesRegex(ValueError, "Preview mismatch"):
+            reset.reset(self.path, digest)
+        self.assertFalse(self.writes)
+
+    def test_reset_preserves_mixed_grants_and_acceptance(self):
+        config = json.loads(self.original)
+        tracker = config["issueTracker"]
+        tracker["authorization"].update(comment=True, source="Explicit choice", stopConditions="On cancellation")
+        tracker["acceptanceRule"] = "Manual review"
+        self.path.write_text(json.dumps(config))
+        self.apply()
+        saved = json.loads(self.path.read_bytes())["issueTracker"]
+        self.assertEqual(saved["authorization"], tracker["authorization"])
+        self.assertEqual(saved["acceptanceRule"], tracker["acceptanceRule"])
 
     def remote(self, tracker, command, *args):
         if command == "+table-get":
@@ -82,14 +119,14 @@ class TableResetTests(unittest.TestCase):
         self.table["primary_field"] = "fldPrimary"
         self.fields["fldOld"] = dict(name="Old", type="link")
         self.fields["fldReverse"] = dict(name="Reverse", type="link")
-        reset.reset(self.path, False)
+        reset.reset(self.path)
         self.assertFalse(self.writes)
-        reset.reset(self.path, True)
+        self.apply()
         saved = json.loads(self.path.read_text())["issueTracker"]["fields"]
         self.assertEqual(saved["title"], "fldPrimary")
         self.assertEqual(set(saved), set(reset.UI["fields"]))
         self.writes.clear()
-        reset.reset(self.path, True)
+        self.apply()
         self.assertFalse(self.writes)
 
     def test_invalid_table_metadata_stops_before_writes(self):
@@ -97,7 +134,7 @@ class TableResetTests(unittest.TestCase):
         for table, primary in (("tblOther", "fldPrimary"), ("tblDemo", "fldUnknown")):
             self.table = dict(id=table, primary_field=primary)
             with self.subTest(table=table), self.assertRaises(ValueError):
-                reset.reset(self.path, True)
+                self.apply()
             self.assertFalse(self.writes)
             self.assertEqual(self.path.read_text(), self.original)
 
@@ -110,16 +147,16 @@ class TableResetTests(unittest.TestCase):
         ):
             reset.call.side_effect = responses
             with self.subTest(responses=responses), self.assertRaises(ValueError):
-                reset.reset(self.path, True)
+                self.apply()
             self.assertEqual(self.path.read_text(), self.original)
 
     def test_preview(self):
-        reset.reset(self.path, False)
+        reset.reset(self.path)
         self.assertFalse(self.writes)
         self.assertEqual(self.path.read_text(), self.original)
 
     def test_reset_and_repeat(self):
-        reset.reset(self.path, True)
+        self.apply()
         saved = self.path.read_bytes()
         self.assertEqual(json.loads(saved)["repository"], json.loads(self.original)["repository"])
         t = json.loads(saved)["issueTracker"]
@@ -134,59 +171,27 @@ class TableResetTests(unittest.TestCase):
         self.assertEqual(set(t["fields"]), set(json.loads(self.original)["issueTracker"]["fields"]))
         self.assertFalse(self.fields[t["fields"]["dependencies"]]["bidirectional"])
         self.assertNotIn("fldExtra", self.fields)
-        self.assertEqual(len(t["states"]), 8)
+        self.assertEqual(len(t["states"]), 9)
+        self.assertTrue(t["states"]["awaiting_merge"])
         self.assertEqual(t["authorization"]["scope"], "Assigned only")
         for key in ("execute", "updateRecords", "comment", "mention"):
-            self.assertIs(t["authorization"][key], True)
-        reset.reset(self.path, True)
+            self.assertIs(t["authorization"][key], False)
+        self.apply()
         self.assertEqual(self.path.read_bytes(), saved)
         self.assertEqual(self.writes, ["+field-delete", "+field-delete", "+field-update", "+field-create"])
 
-    def test_legacy_progress_field_is_removed(self):
-        config = json.loads(self.original)
-        config["issueTracker"]["fields"]["progress"] = "fldLegacy"
-        self.path.write_text(json.dumps(config))
-        legacy = dict(name="Legacy progress", type="text")
-        self.fields["fldLegacy"] = legacy.copy()
-        reset.reset(self.path, True)
-        self.assertNotIn("fldLegacy", self.fields)
-        self.assertNotIn("progress", json.loads(self.path.read_bytes())["issueTracker"]["fields"])
-
-    def test_existing_recording_column_is_reused(self):
+    def test_existing_attachment_column_is_reused(self):
         self.fields["fldVideo"] = dict(name=reset.UI["fields"]["attachments"], type="attachment")
-        reset.reset(self.path, True)
+        self.apply()
         fields = json.loads(self.path.read_bytes())["issueTracker"]["fields"]
         self.assertEqual(fields["attachments"], "fldVideo")
         self.assertEqual(self.writes.count("+field-update"), 1)
 
-    def test_rename_only_preserves_other_fields_and_authorizations(self):
-        del self.fields["fldPrimary"]["is_primary"]
-        config = json.loads(self.original)
-        fields = config["issueTracker"]["fields"]
-        fields["recordings"] = "fldVideo"
-        del fields["attachments"]
-        self.path.write_text(json.dumps(config))
-        self.fields["fldVideo"] = dict(name=reset.UI["legacyAttachmentName"], type="attachment")
-        reset.reset(self.path, False, attachments_only=True)
-        self.assertEqual(self.writes, [])
-        reset.reset(self.path, True, attachments_only=True)
-        reset.reset(self.path, True, attachments_only=True)
-        self.assertEqual(self.writes, ["+field-update"])
-        self.assertIn("fldExtra", self.fields)
-        self.assertEqual(self.fields["fldVideo"]["name"], reset.UI["fields"]["attachments"])
-        fields["attachments"] = fields.pop("recordings")
-        self.assertEqual(json.loads(self.path.read_bytes()), config)
-
-    def test_full_reset_renames_legacy_column_in_place(self):
-        self.fields["fldVideo"] = dict(name=reset.UI["legacyAttachmentName"], type="attachment")
-        reset.reset(self.path, True)
-        self.assertEqual(json.loads(self.path.read_bytes())["issueTracker"]["fields"]["attachments"], "fldVideo")
-
     def test_attachment_conflict_stops_before_deletion(self):
-        self.fields["fldVideo"] = dict(name=reset.UI["legacyAttachmentName"], type="attachment")
+        self.fields["fldVideo"] = dict(name=reset.UI["fields"]["attachments"], type="attachment")
         self.fields["fldFiles"] = dict(name=reset.UI["fields"]["attachments"], type="attachment")
         with self.assertRaisesRegex(ValueError, "Conflicting attachment"):
-            reset.reset(self.path, True)
+            self.apply()
         self.assertFalse(self.writes)
 
     def test_partial_failure(self):
@@ -196,18 +201,18 @@ class TableResetTests(unittest.TestCase):
             return self.remote(tracker, command, *args)
         reset.call.side_effect = fail
         with self.assertRaises(subprocess.CalledProcessError):
-            reset.reset(self.path, True)
+            self.apply()
         self.assertEqual(self.path.read_text(), self.original)
 
     def test_missing_readback(self):
         reset.call.side_effect = lambda t, c, *a: None if c == "+field-create" else self.remote(t, c, *a)
         with self.assertRaisesRegex(ValueError, "verification failed"):
-            reset.reset(self.path, True)
+            self.apply()
         self.assertEqual(self.path.read_text(), self.original)
 
-    def test_old_mapping_is_ignored(self):
+    def test_actual_fields_override_stale_mapping(self):
         self.fields["fldOther"] = reset.schema("tblDemo")["status"]
-        reset.reset(self.path, True)
+        self.apply()
         fields = json.loads(self.path.read_text())["issueTracker"]["fields"]
         self.assertEqual(fields["status"], "fldOther")
         self.assertNotIn("fldStatus", self.fields)
@@ -215,13 +220,13 @@ class TableResetTests(unittest.TestCase):
     def test_ambiguous_primary_is_rejected_before_deletion(self):
         self.fields["fldExtra"]["is_primary"] = True
         with self.assertRaisesRegex(ValueError, "primary"):
-            reset.reset(self.path, True)
+            self.apply()
         self.assertFalse(self.writes)
 
     def test_replace_bidirectional_dependencies(self):
         self.fields["fldOld"] = dict(reset.schema("tblDemo")["dependencies"], bidirectional=True)
         self.fields["fldReverse"] = dict(name="Reverse", type="link", bidirectional=True)
-        reset.reset(self.path, True)
+        self.apply()
         self.assertNotIn("fldReverse", self.fields)
         self.assertNotIn("fldOld", self.fields)
         self.assertEqual(len(self.fields), 9)
@@ -229,6 +234,6 @@ class TableResetTests(unittest.TestCase):
     def test_missing_primary_marker_never_assumes_the_first_field(self):
         del self.fields["fldPrimary"]["is_primary"]
         with self.assertRaisesRegex(ValueError, "primary"):
-            reset.reset(self.path, True)
+            self.apply()
         self.assertFalse(self.writes)
         self.assertEqual(self.path.read_text(), self.original)

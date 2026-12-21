@@ -11,7 +11,7 @@ import unittest
 
 SCRIPT = (
     Path(__file__).resolve().parents[1]
-    / "plugins/bottack/skills/lark-issue-tracker/scripts/handoff.py"
+    / "plugins/bottack/skills/bot-mode/scripts/handoff.py"
 )
 
 

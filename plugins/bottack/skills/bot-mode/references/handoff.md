@@ -1,6 +1,6 @@
 # 交接数据与本地脚本
 
-所有无法继续的任务使用同一份交接格式。结构定义在 [handoff.schema.json](../assets/handoff.schema.json)，通过 [handoff.py](../scripts/handoff.py) 创建、读取和更新。脚本只操作本地文件，不调用飞书，不授予操作权限。
+将 `bot_mode_directory` 设为 `bot-mode` 技能目录的绝对路径，`project_root` 设为项目根目录。结构定义在 [handoff.schema.json](../assets/handoff.schema.json)，通过 [handoff.py](../scripts/handoff.py) 创建、读取和更新。脚本只操作本地文件，不调用飞书，不授予操作权限。
 
 ## 文件与标识
 
@@ -54,7 +54,7 @@
 关联飞书时，先将阻塞前核实的逻辑状态传给 `--resume-state`。无法确认时用 `unknown` 保存本地交接。核对原记录、评论或状态历史后补齐，才能解除阻塞。更正已有状态时追加证据。未关联飞书时可省略该参数。
 
 ```bash
-python3 "$tracker_skill_directory/scripts/handoff.py" init \
+python3 "$bot_mode_directory/scripts/handoff.py" init \
 	--project-root "$project_root" \
 	--task-id "$task_id" --run-id "$run_id" --issue-key "$issue_key" \
 	--phase verification --category verification --resume-state "$resume_state" \
@@ -72,11 +72,11 @@ python3 "$tracker_skill_directory/scripts/handoff.py" init \
 ## 读取、校验和更新
 
 ```bash
-python3 "$tracker_skill_directory/scripts/handoff.py" list --project-root "$project_root"
-python3 "$tracker_skill_directory/scripts/handoff.py" read \
+python3 "$bot_mode_directory/scripts/handoff.py" list --project-root "$project_root"
+python3 "$bot_mode_directory/scripts/handoff.py" read \
 	--project-root "$project_root" --blocker-key "$blocker_key" > "$pending_file"
-python3 "$tracker_skill_directory/scripts/handoff.py" validate --file "$pending_file"
-python3 "$tracker_skill_directory/scripts/handoff.py" write \
+python3 "$bot_mode_directory/scripts/handoff.py" validate --file "$pending_file"
+python3 "$bot_mode_directory/scripts/handoff.py" write \
 	--project-root "$project_root" --input "$pending_file"
 ```
 
@@ -86,6 +86,6 @@ python3 "$tracker_skill_directory/scripts/handoff.py" write \
 
 关联远端记录的交接写成 `resolved` 时，脚本在同一次写入中将尚未登记的 `resumeRecord` 设为 `pending`。缺少恢复授权时由调用方标记 `not_authorized`，待恢复事项仍会出现在 `list` 中。该意图不触发远端操作，也不表示同一任务的其他阻塞已解决。
 
-`list` 默认返回未解决交接，以及问题已解决但远端操作仍未完成的交接。`--all` 返回全部记录。`read`、`list` 和 `validate` 不创建目录或文件。旧文件格式不符时报告错误并保留原文件，核对内容后通过 `init` 建立新格式，不自动猜测迁移字段。
+`list` 默认返回未解决交接，以及问题已解决但远端操作仍未完成的交接。`--all` 返回全部记录。`read`、`list` 和 `validate` 不创建目录或文件。
 
 脚本面向 macOS 和 Linux，使用 Python 标准库。成功退出码为 `0`，结构、读取、路径或修订冲突退出码为 `2`，错误写入标准错误。脚本不验证飞书权限或代替远端核对。

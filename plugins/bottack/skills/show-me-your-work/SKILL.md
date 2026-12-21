@@ -46,4 +46,4 @@ bash "$skill_directory/scripts/log.sh" "$log_file" \
 3. 检查日志是否缺少证据、遗漏验证或超出授权。需要独立复核时，优先把日志纳入同版本的独立评审。已有评审明确覆盖这些条目时引用其结果，否则按[辅助流程交接](../bot-mode/references/execution.md#辅助流程交接)补充复核。
 4. 返回日志路径和待关注条目。区分自行核对和独立复核，后者附会话标识。日志复核不能替代代码评审。
 
-关联飞书需求时，协调者将阶段结论并入[进展评论](../lark-issue-tracker/SKILL.md#评论与回复)。只引用对方能访问的证据。
+关联飞书需求时，协调者将阶段结论并入[进展评论](../lark-issue-tracker/references/comments.md#评论与回复)。只引用对方能访问的证据。

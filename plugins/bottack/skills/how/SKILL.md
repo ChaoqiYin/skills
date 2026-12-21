@@ -1,5 +1,6 @@
 ---
 name: how
+disable-model-invocation: true
 description: 从代码解释系统如何运行，包括入口、调用链、数据流、状态归属和模块边界。用于修改前理解代码、定位职责或解释某个子系统。
 ---
 

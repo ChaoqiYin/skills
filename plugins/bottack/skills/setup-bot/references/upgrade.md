@@ -2,6 +2,8 @@
 
 客户端更新插件后，在每个需要升级的项目中运行[升级脚本](../scripts/upgrade.py)。脚本按配置内容和实际表结构识别差异，无需输入起始插件版本。它优先读取 `.bottack/config.json`。只有该文件不存在时，才读取 `.bottack/models.json`，升级后保留原件并生成 `.bottack/config.json`。两个文件都不存在时，使用[项目初始化](../SKILL.md#完整初始化)。
 
+升级脚本不修改项目指令。若已读取的 `AGENTS.md` 或 `CLAUDE.md` 仍有旧版 Bottack 的全局派工指令，指出位置并建议将该要求限定在 `bot-mode` 工作流内。保留项目自身的规则。
+
 ## 预览
 
 将 `upgrade` 设为本技能目录下 `scripts/upgrade.py` 的绝对路径，`project_root` 设为目标项目根目录。默认只读。仅启用飞书时，脚本会以机器人身份读取任务表的状态列。

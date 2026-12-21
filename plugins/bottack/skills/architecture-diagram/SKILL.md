@@ -1,5 +1,6 @@
 ---
 name: architecture-diagram
+disable-model-invocation: true
 description: 根据实际交付版本绘制中文文本简图和高清架构图。用于飞书验收报告、完成报告，或解释模块职责、调用关系、数据流和状态变化。
 ---
 

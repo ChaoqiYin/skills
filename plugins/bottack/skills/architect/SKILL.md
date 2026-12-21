@@ -1,5 +1,6 @@
 ---
 name: architect
+disable-model-invocation: true
 description: 在实现前设计接口、数据结构、状态归属和模块边界，并在实现过程中核对设计偏差。适用于接口调整、跨模块变更或需要比较方案的任务。
 ---
 

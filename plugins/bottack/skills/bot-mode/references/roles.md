@@ -12,6 +12,6 @@
 | `review` | 独立检查指定版本并验证问题。与 `implementation` 使用不同会话。产品代码保持只读，在简报允许的独立目录中复现问题 |
 | `verification` | 对指定的最终版本运行验收，报告实际输出、失败和覆盖缺口。保持验收标准不变。交付文件只读，发现问题交回协调者派工修复 |
 
-角色的工具映射见 [角色与工具配置](agents.md)。
+查看角色定义或保存插件运行配置不会启动派工。角色的工具映射见 [角色与工具配置](agents.md)。
 
-每份简报的 `role` 只填写一个角色键。各 `candidates` 会话均使用 `role: candidates`，以会话或进程标识区分。`coordinator` 执行主技能的协调流程，其他角色按 [任务会话契约](../worker.md) 执行。
+每份简报的 `role` 只填写一个角色键。各 `candidates` 会话均使用 `role: candidates`，以会话或进程标识区分。`coordinator` 按任务来源执行 `bot-mode` 或[单独调用的辅助流程](execution.md#辅助流程交接)，其他角色按 [任务会话契约](../worker.md) 执行。

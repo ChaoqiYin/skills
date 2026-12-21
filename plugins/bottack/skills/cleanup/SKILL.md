@@ -1,60 +1,75 @@
 ---
 name: cleanup
-description: 在领取任务前或验收完成后，检查并清理任务专属的构建缓存和本地验收证据。支持只读预览和重试。
+disable-model-invocation: true
+description: 任务完成后立即清理本地决策日志、交付副本、交接记录和运行目录。巡检时补清残留，也可按用户要求预览或清理。
 ---
 
-# 清理已验收任务的本地文件
+# 清理已完成任务的本地产物
 
-由协调者执行。只检查用户指定的项目和任务。只读请求只运行 `list` 和不带 `--apply` 的预览。没有删除授权时，报告可清理项并保留文件。
+由协调者执行。将 `project` 设为项目根目录的绝对路径。临时工作树共用该路径。将 `script` 设为本技能的 [resources.py](scripts/resources.py) 绝对路径。
 
-将 `script` 设为本技能的 [resources.py](scripts/resources.py) 绝对路径。将 `project` 设为各轮巡检共用的项目根目录。临时工作树沿用该路径。
+## 确定清理范围
 
-## 为新任务分配目录
+- 任务完成时，写完收尾日志，立即清理该任务所有版本的本地产物。无需等待或另行归档。
+- 每次巡检时，在领取任务前补清已完成任务的残留。没有可领取任务或没有空余名额时也要检查。
+- 用户主动要求清理时，检查当前项目的全部已完成任务。用户限定任务时，只处理指定范围。
+- 用户只要预览或未授权删除时，只列出候选项、可清理项和保留原因。
 
-1. 使用稳定的任务标识 `task`。飞书任务用数据表 ID 和记录 ID 组合，避免使用标题。
-2. 在构建或验证前运行下列命令。每次独立执行使用新目录。
+## 核对任务与文件
 
-```bash
-python3 "$script" --project "$project" init "$task"
-```
-
-3. 保存输出中的 `run` 和 `directory`。将目录写入简报。把可再生的构建缓存写入 `directory/cache`。把录屏、截图和脱敏日志写入 `directory/evidence`。不得放入唯一交付件、共享依赖、交接记录或凭据。不要提交 `.bottack/resources/`。
-4. 确认所有写入进程已退出。用实际交付版本 `version` 封存目录。封存后禁止复用。
-
-```bash
-python3 "$script" --project "$project" seal "$run" "$task" "$version"
-```
-
-## 在领取前或验收后检查
-
-1. 列出未清理完的目录。即使没有可领取任务，也执行这一步。
+先列出本地候选项。脚本不查询飞书，也不判断任务是否完成。
 
 ```bash
 python3 "$script" --project "$project" list
 ```
 
-2. 跳过缺少版本、仍在使用、存在未解决交接或记录损坏的目录。对未登记的历史文件只报告路径和归属依据。保留共享缓存和工作树。
-3. 按任务和版本核对验收结论。飞书任务按[交付流程](../lark-issue-tracker/references/delivery.md)回读原记录。仅处理状态为 `done` 且验收版本一致的任务。其他任务须有该版本的明确验收结论。
-4. 分别用 `cache` 和 `evidence` 作为 `kind` 预览待删目录。跳过 `removed` 中已有的类别。核对目录内容、项目保留要求和其他任务的引用。
+1. 按返回的 `task` 分组。使用[交接记录的任务标识](../bot-mode/references/handoff.md#文件与标识)。飞书任务通常使用 `baseToken/tableId/recordId`。任务后来才关联飞书时，沿用最初的 `task.id`。
+2. 飞书任务须回读[原记录](../lark-issue-tracker/references/states.md#按状态接续)，只处理状态为 `done` 的任务。其他任务须有明确的完成结论。保留待验收、待合并、已取消及其他未完成任务的产物。无法核实状态时跳过。
+3. 对照下表核实每项归属。若历史运行的 `record.json` 只记录了数据表和记录标识，先核对实际任务表及原记录。确认唯一对应后，使用原始 `task` 单独清理。禁止按标题、编号或前缀推断归属。
+4. 检查活跃进程和其他任务的引用。确认写入结束且版本可查后，才可[封存运行目录](#分配与封存运行目录)。未登记或归属不明的文件只报告路径。
+
+下表的路径均相对项目的 `.bottack/`。文件名使用 `taskKey`，传给脚本的 `task` 始终使用原始值。
+
+| 路径 | 清理范围 |
+|---|---|
+| `audit/<taskKey>.tsv` | 该任务的决策日志 |
+| `deliveries/<taskKey>/` | 该任务的交付副本和检查快照 |
+| `handoffs/<blockerKey>.json` | 文件名与内容校验通过且 `task.id` 匹配的交接记录 |
+| `resources/<run>/` | `record.json` 中的 `task` 匹配的整个已封存目录，包括缓存、证据和记录文件 |
+
+保留项目配置、凭据、备份、`skills/`、自定义交接目录和飞书远端附件。禁止删除整个 `.bottack/` 或按目录批量清空任务文件。
+
+## 预览并执行
+
+将 `task` 设为已确认完成的任务标识。用 `--keep` 保护共享文件、在用文件和唯一交付件。按项目根目录填写相对路径。每个路径传一次 `--keep`，脚本保留该路径所属的整项。
+
+没有保留项时使用空数组。若交付目录仍供其他任务使用，将 `list` 返回的 `taskKey` 赋给 `task_key`。将数组改为 `keep=(--keep ".bottack/deliveries/$task_key")`。
 
 ```bash
-python3 "$script" --project "$project" clean "$run" "$task" "$version" "$kind"
+keep=()
+python3 "$script" --project "$project" clean "$task" --state done "${keep[@]}"
 ```
 
-## 删除已核实的文件
-
-脚本只检查本地记录。协调者须在每次删除前复核授权、验收状态和版本。无法核实时保留文件。
-
-1. 确认缓存可再生且无人使用后，删除任务缓存。
+核对 `preview` 和 `skipped`。删除前再次确认授权、任务状态、归属及占用情况。无法确认时保留文件。检查通过后沿用预览时的保留项。
 
 ```bash
-python3 "$script" --project "$project" clean "$run" "$task" "$version" cache --accepted --apply
+python3 "$script" --project "$project" clean "$task" --state done "${keep[@]}" --apply
 ```
 
-2. 逐项核对证据归档位置、版本和可读性。保留仍被本地索引引用的证据。只有整目录都可删除时才执行下列命令。不得删除远端附件。
+按 `removed` 报告已删除的路径。列出保留项和失败原因。某项失败时继续处理其他任务。下次巡检重新核对后重试。不要强拆锁、回退任务状态或为记录清理结果重建任务日志。
+
+## 分配与封存运行目录
+
+构建或验证前，为每次运行分配独立目录。
 
 ```bash
-python3 "$script" --project "$project" clean "$run" "$task" "$version" evidence --accepted --archived --apply
+python3 "$script" --project "$project" init "$task"
 ```
 
-3. 按 `removed` 报告删除时间和文件字节数。列出保留项及原因。遇到占用或错误时跳过该目录，下轮重新核验。不要强拆锁或回退需求状态。继续处理其他任务。
+1. 将返回的 `run` 和 `directory` 写入简报。将 `taskKey` 保存为 `task_key`。若在分配运行目录前就要记录日志，使用 Python 的 `urllib.parse.quote(task, safe='')` 生成相同的 `taskKey`。
+2. 将可再生缓存放入 `directory/cache`。将录屏、截图和脱敏日志放入 `directory/evidence`。唯一交付件、共享依赖和凭据应放在清理范围外。
+3. 确认写入进程已退出。将 `version` 设为实际运行版本。执行以下命令封存目录。后续运行使用新目录。
+
+```bash
+python3 "$script" --project "$project" seal "$run" "$task" "$version"
+```

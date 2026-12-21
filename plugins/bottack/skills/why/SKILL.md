@@ -1,5 +1,6 @@
 ---
 name: why
+disable-model-invocation: true
 description: 从提交、评审讨论、需求和设计记录中追溯设计动机与取舍。用于解释为何采用某种方案、约束或阈值，以及复盘后续变化。
 ---
 

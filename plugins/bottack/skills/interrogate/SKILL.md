@@ -1,5 +1,6 @@
 ---
 name: interrogate
+disable-model-invocation: true
 description: 对指定设计、分支或改动进行独立评审，用本地运行证据核实问题。用于检查边界情况、重要不变量或用户明确要求深入质疑的任务，只报告发现。
 ---
 

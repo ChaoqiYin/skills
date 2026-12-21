@@ -72,6 +72,20 @@ class UpgradeTests(unittest.TestCase):
         legacy.write_text("obsolete")
         self.assertFalse(upgrade.upgrade(self.project)["changed"])
 
+    def test_upgrade_preserves_project_instructions_without_dispatch(self):
+        self.grants["merge"] = False
+        self.write()
+        instructions = self.project / "AGENTS.md"
+        original = b"Keep project-specific rules intact.\n"
+        instructions.write_bytes(original)
+        with patch.object(subprocess, "Popen", side_effect=AssertionError("unexpected process")):
+            preview = upgrade.upgrade(self.project)
+            self.assertTrue(preview["changed"])
+            upgrade.upgrade(self.project, preview["digest"])
+            self.assertFalse(upgrade.upgrade(self.project)["changed"])
+        self.assertEqual(instructions.read_bytes(), original)
+        self.assertFalse((self.project / "CLAUDE.md").exists())
+
     def test_mixed_shapes_without_version_detection(self):
         del self.config["envFile"]
         self.tracker["app"].update(envFile="credentials.local", appIdEnv="CUSTOM_ID")

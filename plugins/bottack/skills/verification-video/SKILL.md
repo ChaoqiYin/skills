@@ -1,5 +1,6 @@
 ---
 name: verification-video
+disable-model-invocation: true
 description: 指导项目采集校验原片，用脚本添加中文字幕和高亮并抽帧。用于编写项目录屏步骤或检查交付视频。
 ---
 

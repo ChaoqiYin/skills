@@ -6,7 +6,7 @@
 python3 "$tracker_skill_directory/scripts/delivery.py" < "$snapshot"
 ```
 
-下例为同一记录的录屏和架构图。替换示例值，缺少证据时不得编造。快照保存在任务工作目录，不含凭据。
+下例为同一记录的录屏和架构图。替换示例值，缺少证据时不得编造。将脱敏快照保存在[该任务的交付目录](delivery.md)中。
 
 ```json
 {

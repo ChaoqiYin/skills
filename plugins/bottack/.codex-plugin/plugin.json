@@ -1,10 +1,9 @@
 {
   "name": "bottack",
-  "version": "0.1.16",
-  "description": "Bottack plugin with Codex and Claude Code delegation, Feishu Base issue tracking, and session hooks.",
+  "version": "0.1.17",
+  "description": "Bottack plugin with Codex and Claude Code delegation and Feishu Base issue tracking.",
   "author": {
     "name": "ChaoqiYin"
   },
-  "skills": "./skills/",
-  "hooks": "./hooks/codex-hooks.json"
+  "skills": "./skills/"
 }

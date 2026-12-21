@@ -1,5 +1,6 @@
 ---
 name: create-verification-skill
+disable-model-invocation: true
 description: 根据项目真实启动和操作方式生成 verify 技能，覆盖功能操作、验收证据与清理。用于缺少可重复验收流程的项目，或用户要求创建项目验证技能。
 ---
 

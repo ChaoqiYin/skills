@@ -62,9 +62,43 @@ class SkillContracts(unittest.TestCase):
         self.assertNotIn("`coordinator`", rows[4][3])
         self.assertIn("`verification`", rows[8][3])
         self.assertIn("blockers.md", rows[12][4])
-        hook = (PLUGIN / "hooks/session-start-context.md").read_text()
+        workflow = (SKILLS / "bot-mode/SKILL.md").read_text()
+        self.assertIn("(references/routing.md)", workflow)
         for role in ("`implementation`", "`verification`"):
-            self.assertIn(role, hook)
+            self.assertIn(role, workflow)
+
+    def test_setup_stays_outside_engineering_dispatch(self):
+        setup = (SKILLS / "setup-bot/SKILL.md").read_text()
+        self.assertIn("(references/upgrade.md)", setup)
+        self.assertNotIn("../bot-mode/SKILL.md", setup)
+        self.assertNotIn("../bot-mode/references/execution.md", setup)
+        for filename in ("AGENTS.md", "CLAUDE.md"):
+            lines = [line for line in setup.splitlines() if filename in line]
+            self.assertEqual(len(lines), 1)
+            self.assertNotIn("bottack:", lines[0])
+
+    def test_workflow_handoff_and_conditional_skill_paths(self):
+        references = SKILLS / "bot-mode/references"
+        execution = (references / "execution.md").read_text()
+        self.assertIn("(../SKILL.md)", execution)
+        self.assertIn("(../worker.md)", execution)
+        self.assertIn("`bot-mode`", execution.split("(../worker.md)", 1)[1])
+        routing = (references / "routing.md").read_text()
+        rules = {row.split("|")[1].strip(): row.split("|")[4]
+                 for row in routing.splitlines() if row.startswith("| R")}
+        expected = {
+            "R1": ["how", "why"], "R2": ["architect"], "R4": ["how", "why"],
+            "R6": ["arena"], "R7": ["swarm"], "R8": ["interrogate"],
+            "R9": ["create-verification-skill"], "R10": ["show-me-your-work"],
+            "R11": ["setup-bot"], "R12": ["lark-issue-tracker"], "R14": ["cleanup"],
+        }
+        for rule, cell in rules.items():
+            with self.subTest(rule=rule):
+                links = re.findall(r"\]\(([^)]+/SKILL\.md)\)", cell)
+                self.assertCountEqual(
+                    [(references / link).resolve() for link in links],
+                    [SKILLS / name / "SKILL.md" for name in expected.get(rule, [])],
+                )
 
     def test_verification_paths_share_environment_preparation(self):
         policy = SKILLS / "autonomous-execution/SKILL.md"

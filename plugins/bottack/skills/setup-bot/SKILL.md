@@ -10,7 +10,7 @@ description: 初始化项目或升级已有项目配置，查看或调整角色�
 
 ## 选择操作
 
-只执行请求对应的行，完成后报告结果并结束。修改工程交付文件时按[角色定义](../bot-mode/references/roles.md)分派独立实现和验证会话。启动派工所需的插件运行配置通过[配置脚本](references/configuration.md)保存。
+只执行请求对应的行，完成后报告结果。当前会话按对应脚本保存并复核插件运行配置。即使配置已纳入版本管理，配置操作本身也不触发工程派工、代码检查或构建。由 `bot-mode` 调用时，沿用简报范围，完成后返回调用方。
 
 | 用户目标 | 执行范围 |
 |---|---|
@@ -21,7 +21,7 @@ description: 初始化项目或升级已有项目配置，查看或调整角色�
 | 调整仓库权限 | 只按[仓库授权](references/authorization.md)检查和更新授权 |
 | 配置飞书 | 只按下方飞书流程处理接入或授权 |
 | 重置任务表 | 使用已核验的目标执行[标准重置](../lark-issue-tracker/references/configuration.md#标准重置)，保留授权 |
-| 创建验证技能 | 调用[生成技能](../create-verification-skill/SKILL.md)，由该流程运行并登记 |
+| 创建验证技能 | 读取并执行[生成技能](../create-verification-skill/SKILL.md)，由该流程运行并登记 |
 | 初始化项目 | 先准备基础配置，再完成用户选择的模块 |
 
 ## 基础配置
@@ -33,8 +33,8 @@ description: 初始化项目或升级已有项目配置，查看或调整角色�
 ## 完整初始化
 
 - 需要飞书时按下节执行。重复初始化不重置任务表。
-- 检查 `verification.skillPath` 和功能索引。保留可用技能，路径失效时指出缺项。只在用户选择生成时调用[生成技能](../create-verification-skill/SKILL.md)，读取登记结果。未选择时保留原设置或空路径。
-- 已有 `AGENTS.md` 或 `CLAUDE.md` 时，由独立实现会话补充缺失的配置读取、按角色派工、配置失效时使用 `bottack:setup-bot` 和启用飞书时使用 `bottack:lark-issue-tracker` 的规则。保留其他内容，不重复添加或新建指令文件。由独立验证会话核对修改。
+- 检查 `verification.skillPath` 和功能索引。保留可用技能，路径失效时指出缺项。只在用户选择生成时读取并执行[生成技能](../create-verification-skill/SKILL.md)，读取登记结果。未选择时保留原设置或空路径。
+- 不创建或改写 `AGENTS.md`、`CLAUDE.md`。发现旧版插件留下的全局派工指令时，指出文件位置和影响。
 - 绘图、录屏和验证环境由对应技能在实际需要时准备。
 
 ## 飞书配置

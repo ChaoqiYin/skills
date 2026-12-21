@@ -1,6 +1,6 @@
 已安装 bottack 插件。
 
-用户要求项目初始化、调整角色分工、仓库授权或配置需求管理时，先加载 `bottack:setup-bot`。处理工程编排或飞书需求任务时，先加载 `bottack:bot-mode`。用户明确要求某个入口时加载对应技能。
+用户要求初始化项目、升级项目配置、调整角色分工、仓库授权或配置需求管理时，先加载 `bottack:setup-bot`。升级已有项目先预览差异，不重置任务表。处理工程编排或飞书需求任务时，先加载 `bottack:bot-mode`。用户明确要求某个入口时加载对应技能。
 
 `setup-bot` 确认并保存项目根目录 `.bottack/config.json`。`bot-mode` 按该文件中 `coordinator` 指定的工具交接任务，再按各角色分工调用 Codex 或 Claude Code。仓库操作按 `repository.authorization` 和本次指令核对。执行工具沿用本地模型和环境设置。映射缺失或失效时使用 `setup-bot`。
 

@@ -38,9 +38,15 @@ codex plugin add bottack@chaoqiyin-skills
 
 仓库提交并推送后，也可将本地市场地址 `.` 换成 `ChaoqiYin/skills`。
 
+## 升级已有项目
+
+在客户端更新 Bottack 并启动新会话后，已有项目的 `.bottack/config.json` 和飞书任务表仍保持原样。在目标项目中调用 `bottack:setup-bot`，要求“预览项目配置升级”。核对改动后再应用。
+
+[升级脚本](plugins/bottack/skills/setup-bot/references/upgrade.md)按现有配置和表结构识别可迁移的差异，无需指定原插件版本。脚本会在写入前备份项目配置。启用飞书时，只在原状态列补齐缺少的选项。升级时不要重置任务表，重置可能删除已有列及其数据。
+
 ## 使用
 
-先在实际目标项目中使用 `/bottack:setup-bot` 完成初始化，再用 `/bottack:bot-mode` 执行工程任务。Codex 中输入 `$`，从技能列表选择对应的 `bottack:setup-bot` 或 `bottack:bot-mode`。
+新项目先使用 `/bottack:setup-bot` 完成初始化，再用 `/bottack:bot-mode` 执行工程任务。Codex 中输入 `$`，从技能列表选择对应的 `bottack:setup-bot` 或 `bottack:bot-mode`。
 
 例如：请检查这个接口的并发问题，明确根因，修复后验证实际行为。
 

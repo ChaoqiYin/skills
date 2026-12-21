@@ -8,4 +8,4 @@ description: 同步项目代码，启动一轮巡检和领单。默认跨轮次�
 
 跨轮次默认最多同时处理 5 个任务。调整上限或跳过同步仅对本轮生效。只巡检时不领单。只读时还须跳过同步，禁止写入。
 
-先[同步代码](../bot-mode/references/repository.md#巡检前同步)，再交给 [bot-mode](../bot-mode/SKILL.md) 巡检，按[剩余名额](../bot-mode/SKILL.md#三、应用触发规则)领单。无可执行任务时汇报并退出。
+先[同步代码](../bot-mode/references/repository.md#巡检前同步)，再交给 [bot-mode](../bot-mode/SKILL.md) 巡检，按[剩余名额](../bot-mode/SKILL.md#三、应用触发规则)领单。无可执行任务时退出。

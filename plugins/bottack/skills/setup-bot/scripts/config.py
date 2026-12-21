@@ -13,7 +13,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = json.loads((ROOT / "assets/config.schema.json").read_bytes())
 PROPERTIES = SCHEMA["properties"]
-SECTIONS = ("roles", "tools", "repository", "verification", "issueTracker")
+SECTIONS = ("roles", "tools", "verification", "issueTracker")
 TYPES = {"string": str, "array": list, "object": dict, "boolean": bool, "null": type(None)}
 
 
@@ -143,7 +143,7 @@ def check_table_change(before, config):
     old, new = before.get("issueTracker"), config.get("issueTracker")
     if not changed_table(old, new):
         return
-    for key in ("fields", "states", "authorization"):
+    for key in ("fields", "states"):
         if any(new.get(key, {}).values()):
             raise ValueError(f"Clear issueTracker.{key} before changing the table")
     if new.get("decisionMakers") or new.get("acceptanceRule"):
@@ -201,7 +201,7 @@ def apply_patch(config, patch):
     if (isinstance(current, dict) and isinstance(tracker, dict)
             and changed_table(current, {**current, **tracker})):
         defaults = parse((ROOT.parents[1] / "config.json").read_bytes())["issueTracker"]
-        for key in ("url", "viewId", "fields", "states", "authorization", "decisionMakers", "acceptanceRule"):
+        for key in ("url", "viewId", "fields", "states", "decisionMakers", "acceptanceRule"):
             current[key] = defaults[key]
         if tracker.get("baseToken", current.get("baseToken")) != current.get("baseToken"):
             current["tableId"] = None

@@ -14,7 +14,6 @@
 | `identity` | 固定为 `bot` |
 | `fields` | 逻辑字段到实际字段 ID 的映射，未使用的字段为 `null` |
 | `states` | 逻辑状态到表中已有状态选项的映射，未使用的阶段为 `null` |
-| `authorization` | 当前请求或项目指令授予的操作及范围 |
 | `decisionMakers` | 可处理业务决定的人员 ID、决定范围和权限来源 |
 | `acceptanceRule` | 完成验收的规则或项目文档位置 |
 | `handoffDirectory` | 项目内的持久交接目录，默认为 `.bottack/handoffs`，文件使用 [固定交接格式](../../bot-mode/references/handoff.md) |
@@ -62,16 +61,16 @@ FEISHU_APP_SECRET=
 - 其余 `base` 操作传 `--base-token`，除 `+table-list` 外再传 `--table-id`。可用 `+table-get`、`+view-list`、`+view-get --view-id`、`+field-list`、`+field-get --field-id`。[项目升级](../../setup-bot/references/upgrade.md)只允许向现有状态列追加选项。其他字段结构变更仅走标准重置流程。
 - `+record-list` 可带 `--view-id`。列表用 `--offset` 和 `--limit` 翻页。`+record-search --json` 接受包含 keyword、search_fields、offset、limit 的查询对象。`+record-get --record-id` 读取单条。`+record-upsert --json` 提交字段标识与值的对象，更新必须携带 `--record-id`。`+record-history-list --record-id` 用 `--max-version` 传下一页版本。附件按交付流程操作。
 - `drive +list-comments --type bitable --token` 传表格标识，默认未解决，补查用 `--solved-status all`。按记录锚点筛选。读取回复用 `+list-replies` 并传 `--comment-id`，两者用 `--page-token` 翻页。
-- 发布用 `drive +add-comment --type bitable --doc` 传表格标识，另传 `--block-id` 指定表、记录、视图。回复用 `drive +add-reply --type bitable --token` 传表格标识和 `--comment-id`。两者都用 `--content` 传数组，如 `[{"type":"mention_user","mention_user":"ou_example"},{"type":"text","text":"\nExample"}]`。遵守评论授权和回读规则。
+- 发布用 `drive +add-comment --type bitable --doc` 传表格标识，另传 `--block-id` 指定表、记录、视图。回复用 `drive +add-reply --type bitable --token` 传表格标识和 `--comment-id`。两者都用 `--content` 传数组，如 `[{"type":"mention_user","mention_user":"ou_example"},{"type":"text","text":"\nExample"}]`。按[评论与回复](comments.md#评论与回复)核对负责人和发送结果。
 - `contact +user-get --user-id` 按应用内的 open_id 核验人员。
 
 ## 核验与保存
 
-1. 复用已确认的表链接，缺少时询问。以机器人身份核验多维表格、数据表、评论视图和访问能力。通过[配置脚本](../../setup-bot/scripts/config.py)保存真实的 `url`、`baseToken`、`tableId`、`viewId`。更换目标时清空原字段映射、状态及授权，重新核实人员与业务决定权限。
-2. 仅切换接入方式时保留目标、表结构、映射和已有授权，只读复核机器人访问能力和人员标识。命令行模式在更新时传 `{"app":null}` 移除直连设置。重复初始化或调整角色不重置已有表。
-3. 首次启用或明确要求重置时按下节预览，取得对应授权后再应用。其他情况只读核验字段和状态，缺项时报告未完成。项目授权与平台权限分开核验，禁止试写或试发提及。
+1. 复用已确认的表链接，缺少时询问。以机器人身份核验多维表格、数据表、评论视图和访问能力。通过[配置脚本](../../setup-bot/scripts/config.py)保存真实的 `url`、`baseToken`、`tableId`、`viewId`。更换目标时清空原字段映射和状态映射，重新核实人员与业务决定权限。
+2. 仅切换接入方式时保留目标、表结构和映射，只读复核机器人访问能力和人员标识。命令行模式在更新时传 `{"app":null}` 移除直连设置。重复初始化或调整角色不重置已有表。
+3. 首次启用或明确要求重置时按[标准重置](#标准重置)预览，用户确认预览方案后再应用。其他情况只读核验字段和状态，缺项时报告未完成。核验机器人权限时禁止试写或试发提及。
 
-向下列命令的标准输入传入只包含本次变更的模块对象，例如 `{"authorization":{"comment":false}}`。完成配置后执行检查。命令中的 `config_script` 为配置脚本绝对路径。
+向下列命令的标准输入传入只包含本次变更的模块对象，例如 `{"states":{"awaiting_merge":"待合并"}}`。完成配置后执行检查。命令中的 `config_script` 为配置脚本绝对路径。
 
 ```bash
 python3 "$config_script" "$project_root/.bottack/config.json" update --section issueTracker < "$patch_file"
@@ -84,7 +83,7 @@ python3 "$config_script" "$project_root/.bottack/config.json" check --section is
 
 ## 标准重置
 
-从项目配置读取已核验的目标表和视图。将 `tracker_skill_directory` 设为本技能目录的绝对路径，`project_root` 设为项目根目录。先预览并核对目标、主字段、删除、修改和新增列。告知用户删除列会丢失数据。备份后按授权执行第二条命令，`digest` 取自已确认的预览。项目配置、字段定义或方案发生变化时脚本会拒绝执行，重新预览并核实范围。
+从项目配置读取已核验的目标表和视图。将 `tracker_skill_directory` 设为本技能目录的绝对路径，`project_root` 设为项目根目录。先预览并核对目标、主字段、删除、修改和新增列。告知用户删除列会丢失数据。用户确认预览方案且备份完成后，执行第二条命令，`digest` 取自已确认的预览。项目配置、字段定义或方案发生变化时脚本会拒绝执行，重新预览并核实范围。
 
 ```bash
 python3 "$tracker_skill_directory/scripts/reset_table.py" --project "$project_root"
@@ -97,23 +96,9 @@ python3 "$tracker_skill_directory/scripts/reset_table.py" --project "$project_ro
 
 脚本要求接口明确标记唯一主字段，将它设为“文本”，保留符合模板的列，删除其他列并补建缺失列。预览校验不能锁定远端表，重置期间避免其他人修改表结构。部分失败时不自动回滚，核对已执行的变更后重新预览。
 
-核验成功后，脚本通过[配置管理脚本](../../setup-bot/scripts/config.py)写回真实字段 ID 和状态映射。重置不修改授权、范围、停止条件或验收规则。
+核验成功后，脚本通过[配置管理脚本](../../setup-bot/scripts/config.py)写回真实字段 ID 和状态映射。重置不修改验收规则。
 
-## 授权与业务决定
-
-`authorization` 各项要求如下：
-
-| 字段 | 要求 |
-|---|---|
-| `source` | 用户请求或项目指令中授予权限的位置或原意 |
-| `scope` | 可落实到记录或筛选条件的任务范围 |
-| `stopConditions` | 自动执行停止的条件和限制 |
-| `execute` | 是否允许执行任务 |
-| `updateRecords` | 是否允许创建记录、更新状态、需求详情、验收标准和前置任务，以及追加交付附件 |
-| `comment` | 是否允许发送进展评论或回复记录评论 |
-| `mention` | 是否允许在记录评论中提及责任人 |
-
-四项操作默认 `false`，来源、范围和停止条件默认 `null`。初始化时可一次确认表结构与授权，分别保存。仅重置表格时保留全部授权。当前请求已明确授权的操作可用于本次任务，并随简报传递。持久授权变更才写入配置。范围无法判定时先报告缺口。
+## 业务决定
 
 `decisionMakers` 的每项包含 `personId`、`decisions` 和 `source`。`personId` 是已核验人员 ID，`decisions` 是其可决定的事项列表，`source` 是该权限的依据。任务人员字段也可用于定位，但必须核实其对当前事项的权限。业务回复不替代工具确认或账号持有人的授权。
 

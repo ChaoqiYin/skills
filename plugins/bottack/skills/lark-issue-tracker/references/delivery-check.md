@@ -1,6 +1,6 @@
 # 交付前检查
 
-协调者把本轮核实的证据交给[检查脚本](../scripts/delivery.py)。脚本只读标准输入，不连接飞书，也不替代授权、版本或验收判断。每次上传、发报告或流转后先回读，再用最新结果重新检查。
+协调者把本轮核实的证据交给[检查脚本](../scripts/delivery.py)。脚本只读标准输入，不连接飞书。协调者核实平台权限、版本及验收结果。每次上传、发报告或流转后先回读，再用最新结果重新检查。
 
 ```bash
 python3 "$tracker_skill_directory/scripts/delivery.py" < "$snapshot"
@@ -64,4 +64,4 @@ python3 "$tracker_skill_directory/scripts/delivery.py" < "$snapshot"
 }
 ```
 
-仅在核实执行权限、仓库和分支、平台审批、必需检查及可合并性后将 `ready` 设为 `true`。脚本返回 `merge` 时，由协调者调用平台执行。回读确认后将 `status` 设为 `merged`，填入远端结果提交编号 `mergeCommit`，保留已验收的 `head` 和原授权，再次检查以补发完成报告或更新状态。
+仅在核实平台合并权限、仓库和分支、平台审批、必需检查及可合并性后将 `ready` 设为 `true`。脚本返回 `merge` 时，由协调者调用平台执行。回读确认后将 `status` 设为 `merged`，填入远端结果提交编号 `mergeCommit`，保留已验收的 `head` 和原授权，再次检查以补发完成报告或更新状态。

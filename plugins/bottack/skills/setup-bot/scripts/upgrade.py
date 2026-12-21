@@ -30,15 +30,42 @@ def section(parent, key):
     return value
 
 
+def remove_legacy_authorization(config, actions):
+    """Only remove recognized legacy data. Never include project text in a preview."""
+    switches = {
+        "repository": ("commit", "push", "createPullRequest", "updatePullRequest", "closePullRequest",
+                       "deleteBranch", "forcePush", "pushProtectedBranch", "deploy", "merge"),
+        "issueTracker": ("execute", "updateRecords", "comment", "mention"),
+    }
+    for name, keys in switches.items():
+        parent = section(config, name)
+        if name == "repository" and parent.keys() - {"authorization"}:
+            raise ValueError("Review unknown repository settings before upgrading.")
+        if "authorization" not in parent:
+            continue
+        properties = dict.fromkeys(keys, {"type": "boolean"})
+        if name == "issueTracker":
+            properties.update(dict.fromkeys(("source", "scope", "stopConditions"),
+                                            {"$ref": "#/$defs/optionalText"}))
+        path = f"{name}.authorization"
+        manager.check_shape(parent["authorization"], {"type": "object", "properties": properties}, path)
+        del parent["authorization"]
+        if name == "repository":
+            actions.append(f"Remove {path}. Local switches no longer control repository actions. "
+                           "This does not approve merges.")
+        else:
+            actions.append(f"Remove {path}, including source, scope and stopConditions. "
+                           "Local switches no longer control task execution or tracker writes. "
+                           "Restate any task limits in the current instructions.")
+    if config.get("repository") == {}:
+        del config["repository"]
+        actions.append("Remove empty repository section")
+
+
 def migrate(config):
-    """Translate known shapes without importing default grants, tools or app mode."""
+    """Translate known shapes without importing default tools or app mode."""
     actions = []
-    grants = section(section(config, "repository"), "authorization")
-    if "merge" in grants:
-        if grants["merge"] is not False:
-            raise ValueError("Review repository.authorization.merge manually. Only false can be removed.")
-        del grants["merge"]
-        actions.append("Remove repository.authorization.merge (disabled)")
+    remove_legacy_authorization(config, actions)
 
     tracker = section(config, "issueTracker")
     app = section(tracker, "app")

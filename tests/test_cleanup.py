@@ -97,14 +97,25 @@ class CleanupTests(unittest.TestCase):
             self.assertEqual(path.read_bytes(), b"{}")
         self.assertFalse(self.clean()["removed"])
 
-    def test_only_explicit_done_allows_deletion(self):
+    def test_only_explicit_terminal_states_allow_deletion(self):
         owned = self.artifacts()
         self.invoke("clean", TASK, "--apply", fails=True)
         for state in ("pending", "ready", "in_progress", "blocked", "in_review",
-                      "awaiting_acceptance", "awaiting_merge", "cancelled", "unknown"):
+                      "awaiting_acceptance", "awaiting_merge", "unknown"):
             with self.subTest(state=state):
                 self.invoke("clean", TASK, "--state", state, "--apply", fails=True)
         self.assertTrue(all(path.exists() for path in owned))
+
+    def test_cancelled_retains_exclusions_and_active_runs(self):
+        audit, delivery, handoff, run = self.artifacts()
+        active = self.resource(version=None)
+        args = ("clean", TASK, "--state", "cancelled", "--keep", delivery.relative_to(self.root))
+        expected = {audit, handoff, run}
+        self.assertEqual(self.paths(self.invoke(*args)["preview"]), expected)
+        self.assertTrue(all(path.exists() for path in expected))
+        self.assertEqual(self.paths(self.invoke(*args, "--apply")["removed"]), expected)
+        self.assertFalse(self.invoke(*args, "--apply")["removed"])
+        self.assertTrue(active.exists() and delivery.exists())
 
     def test_manual_cleanup_can_find_tasks_without_runs(self):
         task = "local task"

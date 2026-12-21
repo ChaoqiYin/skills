@@ -29,25 +29,6 @@
         "verification": {"$ref": "#/$defs/client"}
       }
     },
-    "repository": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "authorization": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "commit": {"type": "boolean"},
-            "push": {"type": "boolean"},
-            "createPullRequest": {"type": "boolean"},
-            "updatePullRequest": {"type": "boolean"},
-            "forcePush": {"const": false},
-            "pushProtectedBranch": {"const": false},
-            "deploy": {"const": false}
-          }
-        }
-      }
-    },
     "verification": {
       "type": "object",
       "additionalProperties": false,
@@ -103,19 +84,6 @@
             "awaiting_merge": {"$ref": "#/$defs/optionalText"},
             "done": {"$ref": "#/$defs/optionalText"},
             "cancelled": {"$ref": "#/$defs/optionalText"}
-          }
-        },
-        "authorization": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "source": {"$ref": "#/$defs/optionalText"},
-            "scope": {"$ref": "#/$defs/optionalText"},
-            "stopConditions": {"$ref": "#/$defs/optionalText"},
-            "execute": {"type": "boolean"},
-            "updateRecords": {"type": "boolean"},
-            "comment": {"type": "boolean"},
-            "mention": {"type": "boolean"}
           }
         },
         "decisionMakers": {

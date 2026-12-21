@@ -18,17 +18,6 @@
     "review": "codex",
     "verification": "claude"
   },
-  "repository": {
-    "authorization": {
-      "commit": false,
-      "push": false,
-      "createPullRequest": false,
-      "updatePullRequest": false,
-      "forcePush": false,
-      "pushProtectedBranch": false,
-      "deploy": false
-    }
-  },
   "verification": {
     "skillPath": null
   },
@@ -64,15 +53,6 @@
       "awaiting_merge": null,
       "done": null,
       "cancelled": null
-    },
-    "authorization": {
-      "source": null,
-      "scope": null,
-      "stopConditions": null,
-      "execute": false,
-      "updateRecords": false,
-      "comment": false,
-      "mention": false
     },
     "decisionMakers": [],
     "acceptanceRule": null,

@@ -18,7 +18,7 @@ class PluginActivationTests(unittest.TestCase):
 
     def test_all_skills_require_explicit_invocation(self):
         skills = PLUGIN / "skills"
-        for entry in ("setup-bot", "bot-mode"):
+        for entry in ("setup-bot", "bot-start", "bot-mode"):
             self.assertTrue((skills / entry / "SKILL.md").is_file())
         for skill in skills.glob("*/SKILL.md"):
             with self.subTest(skill=skill.parent.name):

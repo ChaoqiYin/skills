@@ -14,7 +14,7 @@ python3 "$upgrade" --project "$project_root"
 
 核对输出中的 `actions` 和 `remote`。若 `changed` 为 `false`，无需写入。检查时注意以下情况。
 
-- 保留角色、工具、现有授权和验证技能。只移除值为 `false` 的 `repository.authorization.merge`，不授予合并权限。
+- 保留角色、工具和验证技能。预览会列出要删除的旧 `repository` 模块和 `issueTracker.authorization`。升级后，旧设置中的 `scope`、`source` 和 `stopConditions` 不再生效。需要限定任务来源、范围或停止条件时，在本轮指令中写明。
 - 保留命令行接入。应用直连时，将 `issueTracker.app.envFile` 移到顶层，将旧变量名转换为变量引用。两处都未指定路径时采用模板路径。旧路径显式为 `null` 时，先核实并指定凭据文件。不要在聊天中发送凭据。
 - 将旧附件映射 `fields.recordings` 迁到 `fields.attachments`，沿用原字段标识，不改动附件。仅移除值为 `null` 的 `fields.progress`，保留远端进展列。
 - 启用飞书时，按 `baseToken`、`tableId` 和 `fields.status` 核对单选列。已有自定义映射必须能按名称或标识定位到唯一选项。缺少映射时按[任务表模板](../../lark-issue-tracker/assets/table-ui.json)补齐。只在原列表末尾追加缺少的标准选项，例如“待合并”。不删列、不重置任务表、不改记录。
@@ -23,7 +23,7 @@ python3 "$upgrade" --project "$project_root"
 
 ## 应用与复核
 
-核对本次授权是否覆盖预览中的本地改动和飞书字段更新。将 `digest` 设为已核对的预览输出中的顶层 `digest` 值。飞书更新会提交完整的状态列定义，执行期间避免其他人同时改表。
+确认用户同意预览中的本地改动和飞书字段更新。将 `digest` 设为已核对的预览输出中的顶层 `digest` 值。飞书更新会提交完整的状态列定义，执行期间避免其他人同时改表。
 
 ```bash
 python3 "$upgrade" --project "$project_root" --apply "$digest"

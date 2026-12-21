@@ -16,7 +16,7 @@ python3 "$manager" "$config" check --section roles
 
 ## 局部更新
 
-模块名可选 `roles`、`tools`、`repository`、`verification`、`issueTracker`。指定模块时只传该模块的内容。以下示例仅在用户选择调整评审工具后使用。
+模块名可选 `roles`、`tools`、`verification`、`issueTracker`。指定模块时只传该模块的内容。以下示例仅在用户选择调整评审工具后使用。
 
 ```bash
 printf '%s\n' '{"review":"codex"}' | python3 "$manager" "$config" update --section roles
@@ -24,7 +24,7 @@ printf '%s\n' '{"review":"codex"}' | python3 "$manager" "$config" update --secti
 
 对象逐层合并，数组整体替换。未指定模块时传顶层局部对象，例如同时添加工具和调整分工。切换到飞书命令行接入时，向 `issueTracker` 传入 `{"app":null}` 删除直连设置。其他可空字段传 `null` 时保留空值。
 
-修改已有的 `baseToken` 或 `tableId` 时，脚本清空表链接、视图、字段、状态、授权、决定人及验收规则。更换多维表格时也清空数据表 ID。可在同一次更新中提供新目标的链接和各项 ID。核验后另行配置映射及授权，不得在换表时沿用原表权限。
+修改已有的 `baseToken` 或 `tableId` 时，脚本清空表链接、视图、字段、状态、决定人及验收规则。更换多维表格时也清空数据表 ID。可在同一次更新中提供新目标的链接和各项 ID。核验新表的字段和机器人权限后再配置映射。
 
 写入前校验结构。启用飞书后可以分步补齐目标、字段和状态，完成后再运行 `check --section issueTracker`。未通过完整检查或未回读远端时报告待核验，不推断目标、权限或数据已生效。局部更新不校验无关模块。
 

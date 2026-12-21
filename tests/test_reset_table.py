@@ -19,11 +19,10 @@ class TableResetTests(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.path = Path(folder.name) / "config.json"
         config = json.loads((PLUGIN / "config.json").read_text())
-        config["repository"]["authorization"]["commit"] = True
+        config["roles"]["review"] = "claude"
         tracker = config["issueTracker"]
         tracker.update(provider="lark-base", url="https://example.org", baseToken="base",
                        tableId="tblDemo", viewId="vewDemo")
-        tracker["authorization"]["scope"] = "Assigned only"
         tracker["fields"]["status"] = "fldStatus"
         self.original = json.dumps(config)
         self.path.write_text(self.original)
@@ -42,7 +41,7 @@ class TableResetTests(unittest.TestCase):
 
     def test_invalid_configuration_stops_before_remote_access(self):
         config = json.loads(self.original)
-        config["issueTracker"]["authorization"]["execute"] = "true"
+        config["issueTracker"]["authorization"] = {"execute": True}
         self.path.write_text(json.dumps(config))
         with self.assertRaises(ValueError):
             reset.reset(self.path)
@@ -63,15 +62,15 @@ class TableResetTests(unittest.TestCase):
             reset.reset(self.path, digest)
         self.assertFalse(self.writes)
 
-    def test_reset_preserves_mixed_grants_and_acceptance(self):
+    def test_reset_preserves_decision_makers_and_acceptance(self):
         config = json.loads(self.original)
         tracker = config["issueTracker"]
-        tracker["authorization"].update(comment=True, source="Explicit choice", stopConditions="On cancellation")
+        tracker["decisionMakers"] = [dict(personId="person", decisions=["review"], source="owner")]
         tracker["acceptanceRule"] = "Manual review"
         self.path.write_text(json.dumps(config))
         self.apply()
         saved = json.loads(self.path.read_bytes())["issueTracker"]
-        self.assertEqual(saved["authorization"], tracker["authorization"])
+        self.assertEqual(saved["decisionMakers"], tracker["decisionMakers"])
         self.assertEqual(saved["acceptanceRule"], tracker["acceptanceRule"])
 
     def remote(self, tracker, command, *args):
@@ -158,7 +157,7 @@ class TableResetTests(unittest.TestCase):
     def test_reset_and_repeat(self):
         self.apply()
         saved = self.path.read_bytes()
-        self.assertEqual(json.loads(saved)["repository"], json.loads(self.original)["repository"])
+        self.assertEqual(json.loads(saved)["roles"], json.loads(self.original)["roles"])
         t = json.loads(saved)["issueTracker"]
         self.assertEqual(len(set(t["fields"].values())), 9)
         self.assertNotIn("fldStatus", self.fields)
@@ -173,9 +172,8 @@ class TableResetTests(unittest.TestCase):
         self.assertNotIn("fldExtra", self.fields)
         self.assertEqual(len(t["states"]), 9)
         self.assertTrue(t["states"]["awaiting_merge"])
-        self.assertEqual(t["authorization"]["scope"], "Assigned only")
-        for key in ("execute", "updateRecords", "comment", "mention"):
-            self.assertIs(t["authorization"][key], False)
+        self.assertNotIn("authorization", t)
+        self.assertNotIn("repository", json.loads(saved))
         self.apply()
         self.assertEqual(self.path.read_bytes(), saved)
         self.assertEqual(self.writes, ["+field-delete", "+field-delete", "+field-update", "+field-create"])

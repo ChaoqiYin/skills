@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Preview or apply a task table reset without changing authorization."""
+"""Preview or apply a task table reset."""
 
 import argparse
 import hashlib

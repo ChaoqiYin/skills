@@ -40,6 +40,17 @@ class ProjectConfigTests(unittest.TestCase):
         self.template["roles"]["review"] = "claude"
         self.assertEqual(json.loads(self.path.read_bytes()), self.template)
 
+    def test_retired_settings_cannot_be_reintroduced(self):
+        self.assertNotIn("repository", self.template)
+        self.assertNotIn("authorization", self.template["issueTracker"])
+        self.cli("init", data=self.template)
+        original = self.path.read_bytes()
+        self.cli("check", "--section", "repository", code=2)
+        self.cli("update", "--section", "repository", data={}, code=2)
+        self.cli("update", "--section", "issueTracker", data={"authorization": {}}, code=2)
+        self.cli("update", data={"repository": {}}, code=2)
+        self.assertEqual(self.path.read_bytes(), original)
+
     def test_partial_tracker_does_not_block_role_changes(self):
         self.template["issueTracker"]["provider"] = "lark-base"
         self.cli("init", data=self.template)
@@ -54,7 +65,6 @@ class ProjectConfigTests(unittest.TestCase):
         tracker.update(provider="lark-base", baseToken="base", tableId="table", viewId="view",
                        url="https://example.com", acceptanceRule="Review",
                        decisionMakers=[{"personId": "person", "decisions": ["review"], "source": "owner"}])
-        tracker["authorization"].update(execute=True, source="owner", scope="table")
         for key in ("fields", "states"):
             tracker[key] = {k: k for k in tracker[key]}
         self.cli("init", data=self.template)
@@ -64,9 +74,10 @@ class ProjectConfigTests(unittest.TestCase):
         changed = json.loads(self.path.read_bytes())["issueTracker"]
         self.assertEqual(changed["baseToken"], "base")
         self.assertEqual(changed["tableId"], "next")
+        self.assertNotIn("authorization", changed)
         for key in ("decisionMakers", "acceptanceRule", "viewId", "url"):
             self.assertFalse(changed[key])
-        for key in ("authorization", "fields", "states"):
+        for key in ("fields", "states"):
             self.assertFalse(any(changed[key].values()))
         self.cli("update", data={"issueTracker": {"baseToken": "new"}})
         self.assertIsNone(json.loads(self.path.read_bytes())["issueTracker"]["tableId"])
@@ -74,7 +85,7 @@ class ProjectConfigTests(unittest.TestCase):
     def test_reject_invalid_shapes_and_references(self):
         for patch in ({"roles": {"review": "unknown"}}, {"roles": {"candidates": ["codex"]}},
                       {"tools": {"codex": {"command": [" "]}}}, {"tools": {"claude": None}},
-                      {"repository": {"authorization": {"push": 1}}},
+                      {"issueTracker": {"authorization": {"execute": True}}},
                       {"repository": {"authorization": {"deploy": True}}},
                       {"issueTracker": {"provider": "lark-base", "identity": "user"}},
                       {"issueTracker": {"handoffDirectory": "../outside"}},
@@ -107,11 +118,11 @@ class ProjectConfigTests(unittest.TestCase):
 
     def test_explicit_repair_keeps_boolean_types(self):
         config = self.template
-        config["repository"]["authorization"]["push"] = 0
+        config["version"] = True
         self.path.parent.mkdir()
         self.path.write_text(json.dumps(config))
-        self.cli("update", "--section", "repository", data={"authorization": {"push": False}})
-        self.assertIs(json.loads(self.path.read_bytes())["repository"]["authorization"]["push"], False)
+        self.cli("update", data={"version": 1})
+        self.assertIs(type(json.loads(self.path.read_bytes())["version"]), int)
 
     def test_stale_snapshot_and_lock_conflict_preserve_file(self):
         manager.save_config(self.path, None, self.template, None)
@@ -128,7 +139,7 @@ class ProjectConfigTests(unittest.TestCase):
         manager.save_config(self.path, None, self.template, None)
         original = self.path.read_bytes()
         self.cli("update", "--section", "roles", data={"unknown": "claude"}, code=2)
-        self.template["repository"]["authorization"]["push"] = True
+        self.template["version"] = True
         with self.assertRaisesRegex(ValueError, "outside"):
             manager.save_config(self.path, original, self.template, "roles")
         self.assertEqual(original, self.path.read_bytes())

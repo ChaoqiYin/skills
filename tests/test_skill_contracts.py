@@ -67,6 +67,24 @@ class SkillContracts(unittest.TestCase):
         for role in ("`implementation`", "`verification`"):
             self.assertIn(role, workflow)
 
+    def test_start_delegates_to_the_existing_workflow(self):
+        start = (SKILLS / "bot-start/SKILL.md").read_text()
+        workflow = (SKILLS / "bot-mode/SKILL.md").read_text()
+        handoff = (SKILLS / "bot-mode/references/execution.md").read_text()
+        repository = (SKILLS / "bot-mode/references/repository.md").read_text()
+        link = re.search(r"\(\.\./bot-mode/references/repository\.md#([^)]+)\)", start)
+        self.assertIsNotNone(link)
+        self.assertLess(link.start(), start.index("(../bot-mode/SKILL.md)"))
+        sync = repository.split("## " + link.group(1) + "\n", 1)[1].split("\n## ", 1)[0]
+        self.assertLess(sync.index("git fetch"), sync.index("git merge --ff-only --no-overwrite-ignore"))
+        self.assertNotIn("git fetch", start)
+        self.assertNotIn("git merge", start)
+        self.assertIn("(../bot-mode/SKILL.md#", start)
+        self.assertRegex(start, r"\b5\b")
+        self.assertIn("(../bot-start/SKILL.md)", workflow)
+        self.assertIn("`bot-start`", handoff.split("\n## ", 2)[1])
+        self.assertNotIn("startup", json.loads((PLUGIN / "config.json").read_text()))
+
     def test_setup_stays_outside_engineering_dispatch(self):
         setup = (SKILLS / "setup-bot/SKILL.md").read_text()
         self.assertIn("(references/upgrade.md)", setup)

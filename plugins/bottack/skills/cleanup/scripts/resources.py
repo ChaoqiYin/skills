@@ -1,4 +1,4 @@
-"""Manage task-owned output. The caller verifies completion and shared references."""
+"""Manage task-owned output. The caller verifies terminal state and shared references."""
 
 import argparse
 from contextlib import contextmanager
@@ -266,7 +266,7 @@ def main():
     command.add_argument("version")
     command = commands.add_parser("clean")
     command.add_argument("task")
-    command.add_argument("--state", choices=["done"], required=True, help="Verified task state")
+    command.add_argument("--state", choices=["done", "cancelled"], required=True, help="Verified task state")
     command.add_argument("--keep", action="append", default=[], metavar="RELPATH",
                          help="Protect the item containing this project-relative path. Repeat as needed.")
     command.add_argument("--apply", action="store_true", help="Delete eligible items instead of previewing")

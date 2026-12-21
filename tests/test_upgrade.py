@@ -24,7 +24,6 @@ class UpgradeTests(unittest.TestCase):
         self.path.parent.mkdir()
         self.config = json.loads((PLUGIN / "config.json").read_bytes())
         self.tracker = self.config["issueTracker"]
-        self.grants = self.config["repository"]["authorization"]
 
     def write(self, path=None):
         original = json.dumps(self.config, indent=4).encode() + b"\n"
@@ -39,20 +38,30 @@ class UpgradeTests(unittest.TestCase):
 
     def test_preview_only_then_backup_preserve_and_repeat(self):
         self.config["roles"]["candidates"] = ["claude", "claude", "codex"]
-        self.grants.update(merge=False, commit=True)
-        self.tracker["authorization"].update(source="private information", updateRecords=True)
+        self.config["repository"] = {"authorization": dict(
+            merge=True, commit=True, push=False, createPullRequest=True, updatePullRequest=False,
+            closePullRequest=True, deleteBranch=True, forcePush=False, pushProtectedBranch=False, deploy=False)}
+        self.tracker["authorization"] = dict(source="private information", scope="assigned", stopConditions=None,
+                                             execute=True, updateRecords=True, comment=False, mention=True)
+        self.tracker["decisionMakers"] = [dict(personId="person", decisions=["review"], source="owner")]
+        self.tracker["acceptanceRule"] = "Manual review"
         del self.tracker["states"]["awaiting_merge"]
         original = self.write()
         preview = self.cli()
         self.assertTrue(preview["changed"])
         self.assertNotIn("private information", json.dumps(preview))
+        actions = " ".join(preview["actions"])
+        self.assertIn("Remove repository.authorization", actions)
+        self.assertIn("Remove issueTracker.authorization", actions)
+        self.assertIn("stopConditions", actions)
+        self.assertIn("approve merges", actions)
         self.assertEqual(self.path.read_bytes(), original)
         self.assertEqual(list(self.path.parent.iterdir()), [self.path])
         result = self.cli("--apply", preview["digest"])
         backup = Path(result["backup"])
         self.assertEqual(backup.read_bytes(), original)
         self.assertEqual(backup.stat().st_mode & 0o777, 0o600)
-        del self.grants["merge"]
+        del self.config["repository"], self.tracker["authorization"]
         self.tracker["states"]["awaiting_merge"] = None
         self.assertEqual(json.loads(self.path.read_bytes()), self.config)
         current = self.cli()
@@ -73,7 +82,7 @@ class UpgradeTests(unittest.TestCase):
         self.assertFalse(upgrade.upgrade(self.project)["changed"])
 
     def test_upgrade_preserves_project_instructions_without_dispatch(self):
-        self.grants["merge"] = False
+        self.config["repository"] = {"authorization": {"merge": False}}
         self.write()
         instructions = self.project / "AGENTS.md"
         original = b"Keep project-specific rules intact.\n"
@@ -103,7 +112,11 @@ class UpgradeTests(unittest.TestCase):
 
     def test_unknown_and_conflicting_data_remain_untouched(self):
         for changes in ({"version": 99}, {"custom": "original"},
-                        {"repository": {"authorization": {"merge": True}}},
+                        {"repository": {"authorization": {"push": True}, "custom": "keep"}},
+                        {"repository": {"authorization": {"custom": True}}},
+                        {"issueTracker": {"authorization": {"custom": False}}},
+                        {"issueTracker": {"authorization": {"source": {"custom": "keep"}}}},
+                        {"issueTracker": {"authorization": None}},
                         {"repository": {"authorization": {"merge": 0}}},
                         {"issueTracker": {"fields": {"attachments": "first", "recordings": "second"}}},
                         {"issueTracker": {"fields": {"progress": "mapped"}}},
@@ -119,7 +132,7 @@ class UpgradeTests(unittest.TestCase):
                 self.assertEqual(self.path.read_bytes(), original)
 
     def test_digest_binds_source_bytes_and_project(self):
-        self.grants["merge"] = False
+        self.config["repository"] = {"authorization": {"merge": False}}
         raw = self.write()
         digest = upgrade.upgrade(self.project)["digest"]
         self.path.write_bytes(raw + b" ")
@@ -133,6 +146,7 @@ class UpgradeTests(unittest.TestCase):
         self.assertFalse(list(self.project.rglob("*.bak")))
 
     def test_remote_retry_after_interruption_and_concurrent_change(self):
+        self.tracker["authorization"] = {"execute": False}
         self.tracker.pop("app")
         self.tracker.update(provider="lark-base", baseToken="base", tableId="table",
                             viewId="view", url="https://example.org")
@@ -144,6 +158,7 @@ class UpgradeTests(unittest.TestCase):
         def plan(project, config, original):
             tracker = config["issueTracker"]
             self.assertNotIn("app", tracker)
+            self.assertNotIn("authorization", tracker)
             tracker["states"]["awaiting_merge"] = "mapped"
             return dict(changed=pending, digest=str(pending), actions=["map"])
 
@@ -166,7 +181,7 @@ class UpgradeTests(unittest.TestCase):
             self.assertNotIn("app", json.loads(self.path.read_bytes())["issueTracker"])
 
     def test_race_before_save_does_not_overwrite_other_writers(self):
-        self.grants["merge"] = False
+        self.config["repository"] = {"authorization": {"merge": False}}
         original = self.write()
         digest = upgrade.upgrade(self.project)["digest"]
         save = upgrade.manager.save_config

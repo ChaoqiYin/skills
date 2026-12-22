@@ -68,6 +68,21 @@ def migrate(config):
     remove_legacy_authorization(config, actions)
 
     tracker = section(config, "issueTracker")
+    text = {"$ref": "#/$defs/text"}
+    legacy = {
+        "decisionMakers": {"type": "array", "items": {
+            "type": "object", "required": ["personId", "decisions", "source"],
+            "properties": {"personId": text, "source": text,
+                           "decisions": {"type": "array", "minItems": 1, "items": text}},
+        }},
+        "acceptanceRule": {"$ref": "#/$defs/optionalText"},
+    }
+    for key, rule in legacy.items():
+        if key in tracker:
+            manager.check_shape(tracker[key], rule, f"issueTracker.{key}")
+            del tracker[key]
+            actions.append(f"Remove obsolete issueTracker.{key}")
+
     app = section(tracker, "app")
     if "envFile" in app:
         source = app.pop("envFile")
@@ -137,7 +152,7 @@ def upgrade(project, apply=None):
         lark = sibling("upgrade_lark")
         remote = lark.plan(project, config, original)
         actions.extend(remote["actions"])
-    manager.validate_config(target, config, complete=True)
+        manager.check_mappings(config["issueTracker"], creating_task_type=remote.get("createTaskType", False))
     local_change = source != target or not manager.same_json(manager.parse(original), config)
     changed = local_change or bool(remote and remote["changed"])
     snapshot = dict(source=str(source), original=hashlib.sha256(original).hexdigest(),
@@ -171,6 +186,7 @@ def upgrade(project, apply=None):
             if remote and remote["changed"]:
                 lark.apply(project, config, original, remote)
             check_source()
+            manager.validate_config(target, config, complete=True)
             manager.save_config(target, original if source == target else None, config, section=None)
         except Exception as error:
             raise ValueError(f"Upgrade interrupted. Backup: {backup.name}. "

@@ -90,11 +90,16 @@ def check_tracker(project, config, complete):
         credentials.source(project, config)
     if not complete:
         return
+    check_mappings(tracker)
+
+
+def check_mappings(tracker, *, creating_task_type=False):
     missing = [key for key in ("url", "baseToken", "tableId", "viewId") if not tracker.get(key)]
     for key in ("fields", "states"):
         mapping = tracker.get(key, {})
         keys = PROPERTIES["issueTracker"]["properties"][key]["properties"]
-        missing.extend(f"{key}.{k}" for k in keys if not mapping.get(k))
+        missing.extend(f"{key}.{k}" for k in keys if not mapping.get(k)
+                       and not (creating_task_type and key == "fields" and k == "taskType"))
         values = [v for v in mapping.values() if v]
         if len(values) != len(set(values)):
             raise ValueError(f"issueTracker.{key}: duplicate mapping")
@@ -146,8 +151,6 @@ def check_table_change(before, config):
     for key in ("fields", "states"):
         if any(new.get(key, {}).values()):
             raise ValueError(f"Clear issueTracker.{key} before changing the table")
-    if new.get("decisionMakers") or new.get("acceptanceRule"):
-        raise ValueError("Clear decision makers and acceptance rule before changing the table")
 
 
 def same_json(left, right):
@@ -201,7 +204,7 @@ def apply_patch(config, patch):
     if (isinstance(current, dict) and isinstance(tracker, dict)
             and changed_table(current, {**current, **tracker})):
         defaults = parse((ROOT.parents[1] / "config.json").read_bytes())["issueTracker"]
-        for key in ("url", "viewId", "fields", "states", "decisionMakers", "acceptanceRule"):
+        for key in ("url", "viewId", "fields", "states"):
             current[key] = defaults[key]
         if tracker.get("baseToken", current.get("baseToken")) != current.get("baseToken"):
             current["tableId"] = None

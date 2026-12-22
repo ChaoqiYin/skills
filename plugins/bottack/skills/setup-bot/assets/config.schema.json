@@ -63,6 +63,7 @@
             "title": {"$ref": "#/$defs/optionalText"},
             "number": {"$ref": "#/$defs/optionalText"},
             "status": {"$ref": "#/$defs/optionalText"},
+            "taskType": {"$ref": "#/$defs/optionalText"},
             "details": {"$ref": "#/$defs/optionalText"},
             "acceptance": {"$ref": "#/$defs/optionalText"},
             "priority": {"$ref": "#/$defs/optionalText"},
@@ -85,21 +86,7 @@
             "done": {"$ref": "#/$defs/optionalText"},
             "cancelled": {"$ref": "#/$defs/optionalText"}
           }
-        },
-        "decisionMakers": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": ["personId", "decisions", "source"],
-            "properties": {
-              "personId": {"$ref": "#/$defs/text"},
-              "decisions": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/text"}},
-              "source": {"$ref": "#/$defs/text"}
-            }
-          }
-        },
-        "acceptanceRule": {"$ref": "#/$defs/optionalText"}
+        }
       }
     }
   },

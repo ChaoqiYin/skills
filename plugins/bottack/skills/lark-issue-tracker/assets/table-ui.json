@@ -3,6 +3,7 @@
     "title": "文本",
     "number": "任务编号",
     "status": "任务状态",
+    "taskType": "任务类型",
     "details": "需求详情",
     "acceptance": "验收标准",
     "priority": "优先级",
@@ -21,6 +22,10 @@
     "done": "已完成",
     "cancelled": "已取消"
   },
+  "taskTypes": [
+    "缺陷",
+    "需求"
+  ],
   "priorities": [
     "紧急",
     "高",

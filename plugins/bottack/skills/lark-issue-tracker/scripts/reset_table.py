@@ -26,6 +26,7 @@ def schema(table):
         "number": dict(type="auto_number"),
         "title": dict(type="text"),
         "status": select(UI["states"].values()),
+        "taskType": select(UI["taskTypes"]),
         "assignee": dict(type="user", multiple=False),
         "priority": select(UI["priorities"]),
         "details": dict(type="text"),
@@ -86,6 +87,10 @@ def matches(field, target):
         value = field.get(key)
         if key == "options":
             value = [{"name": item["name"]} for item in value or []]
+            if target["name"] == UI["fields"]["taskType"]:
+                if len(value) != len(expected) or any(item not in value for item in expected):
+                    return False
+                continue
         elif key in {"multiple", "bidirectional"} and value is None:
             value = False
         elif key == "link_table" and isinstance(value, dict):
@@ -100,6 +105,13 @@ def inspect(tracker, fields):
     if sum(f["name"] == targets["attachments"]["name"] for f in fields) > 1:
         raise ValueError("Conflicting attachment columns; reconcile their files before resetting")
     title = primary_field(tracker, fields)
+    mapped = tracker.get("fields", {}).get("taskType")
+    task_types = [f for f in fields if f["name"] == targets["taskType"]["name"]]
+    other_ids = {value for key, value in tracker.get("fields", {}).items() if key != "taskType"}
+    if (len(task_types) > 1 or (mapped and (not task_types or task_types[0]["field_id"] != mapped))
+            or any(f is title or f["field_id"] in other_ids or not matches(f, targets["taskType"])
+                   for f in task_types)):
+        raise ValueError("Conflicting task type column. Check the mapping and options before resetting.")
     title_spec = targets.pop("title")
     update = {} if matches(title, title_spec) else {title["field_id"]: title_spec}
     ids = {"title": title["field_id"]}

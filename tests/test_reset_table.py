@@ -62,16 +62,13 @@ class TableResetTests(unittest.TestCase):
             reset.reset(self.path, digest)
         self.assertFalse(self.writes)
 
-    def test_reset_preserves_decision_makers_and_acceptance(self):
-        config = json.loads(self.original)
-        tracker = config["issueTracker"]
-        tracker["decisionMakers"] = [dict(personId="person", decisions=["review"], source="owner")]
-        tracker["acceptanceRule"] = "Manual review"
-        self.path.write_text(json.dumps(config))
+    def test_reset_only_changes_mappings(self):
         self.apply()
-        saved = json.loads(self.path.read_bytes())["issueTracker"]
-        self.assertEqual(saved["decisionMakers"], tracker["decisionMakers"])
-        self.assertEqual(saved["acceptanceRule"], tracker["acceptanceRule"])
+        before = json.loads(self.original)
+        after = json.loads(self.path.read_bytes())
+        for key in ("fields", "states"):
+            del before["issueTracker"][key], after["issueTracker"][key]
+        self.assertEqual(after, before)
 
     def remote(self, tracker, command, *args):
         if command == "+table-get":
@@ -159,10 +156,15 @@ class TableResetTests(unittest.TestCase):
         saved = self.path.read_bytes()
         self.assertEqual(json.loads(saved)["roles"], json.loads(self.original)["roles"])
         t = json.loads(saved)["issueTracker"]
-        self.assertEqual(len(set(t["fields"].values())), 9)
+        self.assertEqual(len(set(t["fields"].values())), 10)
         self.assertNotIn("fldStatus", self.fields)
         self.assertEqual(t["fields"]["title"], "fldPrimary")
         self.assertEqual(self.fields[t["fields"]["acceptance"]]["type"], "text")
+        task_type = self.fields[t["fields"]["taskType"]]
+        self.assertEqual(task_type["type"], "select")
+        self.assertIs(task_type["multiple"], False)
+        self.assertEqual([item["name"] for item in task_type["options"]], reset.UI["taskTypes"])
+        self.assertEqual(len(task_type["options"]), 2)
         self.assertCountEqual([f["name"] for f in self.fields.values()], reset.UI["fields"].values())
         self.assertNotIn("progress", t["fields"])
         self.assertEqual(self.fields[t["fields"]["attachments"]]["type"], "attachment")
@@ -177,6 +179,20 @@ class TableResetTests(unittest.TestCase):
         self.apply()
         self.assertEqual(self.path.read_bytes(), saved)
         self.assertEqual(self.writes, ["+field-delete", "+field-delete", "+field-update", "+field-create"])
+
+    def test_task_type_options_in_reverse_order_preserve_field(self):
+        field = reset.schema("tblDemo")["taskType"]
+        field["options"].reverse()
+        self.fields["fldType"] = field
+        self.apply()
+        self.assertEqual(json.loads(self.path.read_bytes())["issueTracker"]["fields"]["taskType"], "fldType")
+        self.assertEqual(self.fields["fldType"], field)
+
+    def test_task_type_conflict_stops_before_deletion(self):
+        self.fields["fldType"] = dict(name=reset.UI["fields"]["taskType"], type="text")
+        with self.assertRaisesRegex(ValueError, "Conflicting task type"):
+            self.apply()
+        self.assertFalse(self.writes)
 
     def test_existing_attachment_column_is_reused(self):
         self.fields["fldVideo"] = dict(name=reset.UI["fields"]["attachments"], type="attachment")
@@ -227,7 +243,7 @@ class TableResetTests(unittest.TestCase):
         self.apply()
         self.assertNotIn("fldReverse", self.fields)
         self.assertNotIn("fldOld", self.fields)
-        self.assertEqual(len(self.fields), 9)
+        self.assertEqual(len(self.fields), 10)
 
     def test_missing_primary_marker_never_assumes_the_first_field(self):
         del self.fields["fldPrimary"]["is_primary"]

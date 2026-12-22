@@ -53,6 +53,9 @@ class UpgradeTests(unittest.TestCase):
         actions = " ".join(preview["actions"])
         self.assertIn("Remove repository.authorization", actions)
         self.assertIn("Remove issueTracker.authorization", actions)
+        self.assertIn("issueTracker.decisionMakers", actions)
+        self.assertIn("issueTracker.acceptanceRule", actions)
+        self.assertNotIn("Manual review", json.dumps(preview))
         self.assertIn("stopConditions", actions)
         self.assertIn("approve merges", actions)
         self.assertEqual(self.path.read_bytes(), original)
@@ -62,6 +65,7 @@ class UpgradeTests(unittest.TestCase):
         self.assertEqual(backup.read_bytes(), original)
         self.assertEqual(backup.stat().st_mode & 0o777, 0o600)
         del self.config["repository"], self.tracker["authorization"]
+        del self.tracker["decisionMakers"], self.tracker["acceptanceRule"]
         self.tracker["states"]["awaiting_merge"] = None
         self.assertEqual(json.loads(self.path.read_bytes()), self.config)
         current = self.cli()
@@ -117,6 +121,9 @@ class UpgradeTests(unittest.TestCase):
                         {"issueTracker": {"authorization": {"custom": False}}},
                         {"issueTracker": {"authorization": {"source": {"custom": "keep"}}}},
                         {"issueTracker": {"authorization": None}},
+                        {"issueTracker": {"decisionMakers": [dict(personId="id", decisions=["review"],
+                                                                  source="owner", custom=True)]}},
+                        {"issueTracker": {"acceptanceRule": {"custom": "keep"}}},
                         {"repository": {"authorization": {"merge": 0}}},
                         {"issueTracker": {"fields": {"attachments": "first", "recordings": "second"}}},
                         {"issueTracker": {"fields": {"progress": "mapped"}}},

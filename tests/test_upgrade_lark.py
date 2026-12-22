@@ -1,4 +1,4 @@
-"""Offline checks for in-place status field upgrades."""
+"""Offline checks for in-place task table upgrades."""
 
 from copy import deepcopy
 import hashlib
@@ -38,6 +38,8 @@ class StatusUpgradeTests(unittest.TestCase):
         options.extend({"name": value} for key, value in self.states.items() if key != "ready")
         self.field = dict(id="fldOne", name="Workflow", type="select", options=options,
                           multiple=False, description="Keep this")
+        self.columns = [dict(id="fldType", **deepcopy(remote.TASK_TYPE))]
+        self.creates = []
         self.writes = []
         mock = patch.object(remote.subprocess, "run", side_effect=self.bot)
         self.run_bot = mock.start()
@@ -52,7 +54,18 @@ class StatusUpgradeTests(unittest.TestCase):
         self.settings = json.loads(raw)
         self.assertEqual(self.settings["issueTracker"]["identity"], "bot")
         op = command[command.index("base") + 1]
-        if op == "+field-get":
+        if op == "+field-list":
+            self.assertNotIn("--field-id", command)
+            data = {"fields": [self.field, *self.columns]}
+        elif op == "+field-create":
+            self.assertNotIn("--field-id", command)
+            fields = json.loads(command[command.index("--json") + 1])
+            self.assertEqual(fields, [remote.TASK_TYPE])
+            self.creates.extend(fields)
+            self.columns.append(dict(field_id="fldCreated", **fields[0]))
+            data = {}
+        elif op == "+field-get":
+            self.assertEqual(command[command.index("--field-id") + 1], "fldOne")
             data = {"field": self.field}
         else:
             self.assertEqual(op, "+field-update")
@@ -96,6 +109,81 @@ class StatusUpgradeTests(unittest.TestCase):
         self.assertNotIn("APP_SECRET", json.dumps(plan))
         self.assertEqual(self.settings["envFile"], str((self.project / ".env.local").resolve()))
         self.assertFalse(self.path.exists())
+        self.assertFalse(self.writes)
+
+    def test_upgrade_legacy_project_and_verify_saved_id(self):
+        spec = importlib.util.spec_from_file_location("upgrade", SCRIPT.with_name("upgrade.py"))
+        upgrade = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(upgrade)
+        config = deepcopy(upgrade.DEFAULTS)
+        tracker = config["issueTracker"]
+        tracker.pop("app")
+        tracker.update(self.config["issueTracker"], url="https://example.com", viewId="view")
+        tracker["fields"] = {key: key for key in remote.UI["fields"] if key != "taskType"}
+        tracker["fields"]["status"] = "fldOne"
+        self.columns.clear()
+        original = json.dumps(config).encode()
+        self.path.write_bytes(original)
+        preview = upgrade.upgrade(self.project)
+        self.assertTrue(preview["remote"]["createTaskType"])
+        self.assertEqual(original, self.path.read_bytes())
+        self.assertFalse(self.creates or self.writes)
+        result = upgrade.upgrade(self.project, preview["digest"])
+        self.assertEqual(Path(result["backup"]).read_bytes(), original)
+        saved = json.loads(self.path.read_bytes())
+        self.assertEqual(saved["issueTracker"]["fields"],
+                         dict(tracker["fields"], taskType="fldCreated"))
+        self.assertFalse(upgrade.upgrade(self.project)["changed"])
+        self.assertEqual(len(self.creates), 1)
+        self.assertEqual(len(self.writes), 1)
+
+    def test_existing_type_reuses_id_without_reordering_options(self):
+        self.field["options"].append({"name": remote.STATES["awaiting_merge"]})
+        self.columns[0]["options"].reverse()
+        before = deepcopy(self.columns)
+        plan = remote.plan(*self.args)
+        self.assertFalse(plan["changed"])
+        self.assertEqual(self.config["issueTracker"]["fields"]["taskType"], "fldType")
+        self.assertEqual(self.columns, before)
+        self.assertFalse(self.writes or self.creates)
+
+    def test_task_type_conflicts_stop_upgrade(self):
+        for changes in (dict(type="text"), dict(id="fldOne"), dict(is_primary=True), dict(multiple=True),
+                        dict(options=[dict(name="other")]), dict(options=[])):
+            with patch.dict(self.columns[0], changes), self.assertRaises(ValueError):
+                remote.plan(*self.args)
+        with patch.dict(self.config["issueTracker"]["fields"], taskType="stale"):
+            with self.assertRaises(ValueError):
+                remote.plan(*self.args)
+        self.columns.append(dict(id="fldDuplicate", **remote.TASK_TYPE))
+        with self.assertRaises(ValueError):
+            remote.plan(*self.args)
+        self.assertFalse(self.writes or self.creates)
+
+    def test_type_added_between_preview_and_apply_stops_write(self):
+        column = self.columns.pop()
+        plan = remote.plan(*self.args)
+        self.columns.append(column)
+        with self.assertRaises(ValueError):
+            remote.apply(*self.args, plan)
+        self.assertFalse(self.writes or self.creates)
+
+    def test_missing_creation_readback_does_not_save_or_retry(self):
+        self.columns.clear()
+        self.field["options"].append({"name": remote.STATES["awaiting_merge"]})
+        plan = remote.plan(*self.args)
+
+        def missing(command, **kwargs):
+            reply = self.bot(command, **kwargs)
+            if "+field-create" in command:
+                self.columns.clear()
+            return reply
+
+        self.run_bot.side_effect = missing
+        with self.assertRaisesRegex(ValueError, "could not be verified"):
+            remote.apply(*self.args, plan)
+        self.assertEqual(self.creates, [remote.TASK_TYPE])
+        self.assertNotIn("taskType", self.config["issueTracker"]["fields"])
         self.assertFalse(self.writes)
 
     def test_conflicts_never_write(self):

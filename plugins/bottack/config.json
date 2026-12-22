@@ -36,6 +36,7 @@
       "title": null,
       "number": null,
       "status": null,
+      "taskType": null,
       "details": null,
       "acceptance": null,
       "priority": null,
@@ -54,8 +55,6 @@
       "done": null,
       "cancelled": null
     },
-    "decisionMakers": [],
-    "acceptanceRule": null,
     "handoffDirectory": ".bottack/handoffs"
   }
 }

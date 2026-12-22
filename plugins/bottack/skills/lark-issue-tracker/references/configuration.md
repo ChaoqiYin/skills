@@ -14,8 +14,6 @@
 | `identity` | 固定为 `bot` |
 | `fields` | 逻辑字段到实际字段 ID 的映射，未使用的字段为 `null` |
 | `states` | 逻辑状态到表中已有状态选项的映射，未使用的阶段为 `null` |
-| `decisionMakers` | 可处理业务决定的人员 ID、决定范围和权限来源 |
-| `acceptanceRule` | 完成验收的规则或项目文档位置 |
 | `handoffDirectory` | 项目内的持久交接目录，默认为 `.bottack/handoffs`，文件使用 [固定交接格式](../../bot-mode/references/handoff.md) |
 
 未填写 `issueTracker` 时视为未启用。已选择 `lark-base` 但缺少目标或访问权限时，标记需求管理配置未完成，不改回 `none`。
@@ -58,7 +56,7 @@ FEISHU_APP_SECRET=
 直连只需 Python 3 标准库和到 `open.feishu.cn` 的网络。统一运行 `python3 "$tracker_skill_directory/scripts/lark_bot.py" --project "$project_root" 域 操作 参数`。读取返回的 `data`，按服务端分页结果继续取数。仅使用已核验的资源标识。以下为直连支持的操作。
 
 - 普通表格链接取路径中的表格标识及查询中的表和视图标识。知识库链接先用 `base +wiki-get --token` 核验节点类型和目标标识。
-- 其余 `base` 操作传 `--base-token`，除 `+table-list` 外再传 `--table-id`。可用 `+table-get`、`+view-list`、`+view-get --view-id`、`+field-list`、`+field-get --field-id`。[项目升级](../../setup-bot/references/upgrade.md)只允许向现有状态列追加选项。其他字段结构变更仅走标准重置流程。
+- 其余 `base` 操作传 `--base-token`，除 `+table-list` 外再传 `--table-id`。可用 `+table-get`、`+view-list`、`+view-get --view-id`、`+field-list`、`+field-get --field-id`。[项目升级](../../setup-bot/references/upgrade.md)可向现有状态列追加选项，也可补建任务类型列。其他字段结构变更仅走标准重置流程。
 - `+record-list` 可带 `--view-id`。列表用 `--offset` 和 `--limit` 翻页。`+record-search --json` 接受包含 keyword、search_fields、offset、limit 的查询对象。`+record-get --record-id` 读取单条。`+record-upsert --json` 提交字段标识与值的对象，更新必须携带 `--record-id`。`+record-history-list --record-id` 用 `--max-version` 传下一页版本。附件按交付流程操作。
 - `drive +list-comments --type bitable --token` 传表格标识，默认未解决，补查用 `--solved-status all`。按记录锚点筛选。读取回复用 `+list-replies` 并传 `--comment-id`，两者用 `--page-token` 翻页。
 - 发布用 `drive +add-comment --type bitable --doc` 传表格标识，另传 `--block-id` 指定表、记录、视图。回复用 `drive +add-reply --type bitable --token` 传表格标识和 `--comment-id`。两者都用 `--content` 传数组，如 `[{"type":"mention_user","mention_user":"ou_example"},{"type":"text","text":"\nExample"}]`。按[评论与回复](comments.md#评论与回复)核对负责人和发送结果。
@@ -90,16 +88,14 @@ python3 "$tracker_skill_directory/scripts/reset_table.py" --project "$project_ro
 python3 "$tracker_skill_directory/scripts/reset_table.py" --project "$project_root" --apply "$digest"
 ```
 
-[任务表模板](../assets/table-ui.json)固定九列。主字段“文本”直接保存标题，逻辑键为 `title`。任务编号自动生成。任务状态和优先级用单选，负责人用单人。需求详情和验收标准分别用文本列。前置任务单向关联本表，由协调者[判断并回写](dependencies.md#判断并回写前置任务)。“交付附件”是唯一的附件列，统一存放校验录屏、高清架构图和其他交付文件。
+[任务表模板](../assets/table-ui.json)固定十列。主字段“文本”直接保存标题，逻辑键为 `title`。任务编号自动生成。任务状态、任务类型和优先级用单选，负责人用单人。需求详情和验收标准分别用文本列。前置任务单向关联本表，由协调者[判断并回写](dependencies.md#判断并回写前置任务)。“交付附件”是唯一的附件列，统一存放校验录屏、高清架构图和其他交付文件。
+
+将“任务类型”列的字段 ID 保存到 `issueTracker.fields.taskType`。该列只提供“缺陷”和“需求”两个选项。已有表缺少该列时，按[项目升级](../../setup-bot/references/upgrade.md)补建。
 
 进展只通过原记录评论发送。不另外创建任务标题、最新进展或后续任务列。
 
 脚本要求接口明确标记唯一主字段，将它设为“文本”，保留符合模板的列，删除其他列并补建缺失列。预览校验不能锁定远端表，重置期间避免其他人修改表结构。部分失败时不自动回滚，核对已执行的变更后重新预览。
 
-核验成功后，脚本通过[配置管理脚本](../../setup-bot/scripts/config.py)写回真实字段 ID 和状态映射。重置不修改验收规则。
-
-## 业务决定
-
-`decisionMakers` 的每项包含 `personId`、`decisions` 和 `source`。`personId` 是已核验人员 ID，`decisions` 是其可决定的事项列表，`source` 是该权限的依据。任务人员字段也可用于定位，但必须核实其对当前事项的权限。业务回复不替代工具确认或账号持有人的授权。
+核验成功后，脚本通过[配置管理脚本](../../setup-bot/scripts/config.py)写回真实字段 ID 和状态映射。
 
 配置中不保存应用密钥、访问令牌或登录凭据。初始化核验链接、表结构和机器人读取能力，不通过试写记录或测试评论证明写入权限。

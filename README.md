@@ -43,7 +43,7 @@ codex plugin add bottack@chaoqiyin-skills
 2. 检查项目的 `AGENTS.md` 和 `CLAUDE.md`。旧版插件可能在这些文件中写入全局派工要求。升级不会改写这些文件。若要求仅适用于 Bottack，请将范围限定为 `bot-mode` 工作流。保留项目自己的规则。
 3. 在目标项目中调用 `bottack:setup-bot`，要求“预览项目配置升级”。核对改动后再应用。
 
-[升级脚本](plugins/bottack/skills/setup-bot/references/upgrade.md)按现有配置和表结构识别可迁移的差异，无需指定原插件版本。预览会列出要移除的旧仓库和飞书授权设置。升级后，旧设置中的任务范围、来源和停止条件不再生效。仍需限制时，在本轮指令中写明。脚本会在写入前备份项目配置。启用飞书时，只在原状态列补齐缺少的选项。升级时不要重置任务表，重置可能删除已有列及其数据。
+[升级脚本](plugins/bottack/skills/setup-bot/references/upgrade.md)按现有配置和表结构识别可迁移的差异，无需指定原插件版本。预览会列出要移除的旧仓库和飞书授权设置。升级后，旧设置中的任务范围、来源和停止条件不再生效。仍需限制时，在本轮指令中写明。脚本会在写入前备份项目配置。启用飞书时，升级脚本补齐状态选项和“任务类型”列，保留已有记录。升级时不要重置任务表，重置可能删除已有列及其数据。
 
 ## 使用
 
@@ -105,6 +105,8 @@ codex plugin add bottack@chaoqiyin-skills
 
 `setup-bot` 读取 [config.json](plugins/bottack/config.json) 中的默认工具命令和角色分工，检查本地命令，确认后保存到项目根目录 `.bottack/config.json`。所有入口共用这份项目配置。
 
+初始化、修改配置和接入飞书不写任务日志，也不分配运行目录。选择生成验证技能时，`setup-bot` 单独记录生成过程。配置完成且技能登记通过回读检查后，协调者立即[清理本次日志、临时资源和由此清空的目录](plugins/bottack/skills/setup-bot/SKILL.md#清理生成任务)。失败或中断时保留恢复所需的记录，接续完成后再清理。
+
 绘制高清架构图时，[安装脚本](plugins/bottack/skills/architecture-diagram/scripts/ensure_d2.py) 使用 Python 3.8+ 检查系统命令和用户缓存。缺少 D2 0.11.0 时，从官方发布页下载对应平台的压缩包，校验 SHA-256 和程序版本后保存到 `~/.bottack/tools/d2/`，保留其他版本和系统设置。支持 macOS、Linux 和 Windows 的 x64、ARM64 架构。离线环境可提前在系统搜索路径中提供该版本。
 
 例如，`coordinator` 使用 Codex，`implementation` 使用 Claude Code，`review` 使用 Codex。`candidates` 列表至少两项，每项启动独立会话，可以使用相同或不同工具。
@@ -135,7 +137,7 @@ codex plugin add bottack@chaoqiyin-skills
 
 [lark-issue-tracker](plugins/bottack/skills/lark-issue-tracker/SKILL.md) 使用现有多维表格记录需求、状态、依赖和交付证据，通过记录评论讨论问题。
 
-1. 使用 `setup-bot` 启用需求管理并提供任务表链接。它解析资源 ID，按[标准重置说明](plugins/bottack/skills/lark-issue-tracker/references/configuration.md#标准重置)预览并确认九列表结构。重置会删除多余或定义不符的非主列及其数据，请先备份。标题直接填写在首列“文本”。前置任务可留空，协调者会在领取前[判断并回写依赖](plugins/bottack/skills/lark-issue-tracker/references/dependencies.md#判断并回写前置任务)。
+1. 使用 `setup-bot` 启用需求管理并提供任务表链接。它解析资源 ID，按[标准重置说明](plugins/bottack/skills/lark-issue-tracker/references/configuration.md#标准重置)预览并确认十列表结构。重置会删除多余或定义不符的非主列及其数据，请先备份。标题直接填写在首列“文本”。在“任务类型”列选择“缺陷”或“需求”。前置任务可留空，协调者会在领取前[判断并回写依赖](plugins/bottack/skills/lark-issue-tracker/references/dependencies.md#判断并回写前置任务)。
 2. 配置保存到项目 `.bottack/config.json` 的 `issueTracker`。默认 `provider` 为 `none`，启用后为 `lark-base`。缺少必要信息时报告未完成，角色分工可独立完成。
 3. 调用 `bottack:bot-mode` 处理飞书需求。协调者按[任务状态表](plugins/bottack/skills/lark-issue-tracker/references/states.md#按状态接续)领取或接续任务，更新记录。所有进展发到原记录评论区，有负责人时先提及。进入待评审后，协调者自动分派独立评审，通过后立即启动功能验证。两项通过后，按[交付前检查](plugins/bottack/skills/lark-issue-tracker/references/delivery-check.md)补传所需附件并发布验收报告，再转为**待验收**。
 4. 有合并请求时，机器人等待有权人员手动将任务从**待验收**改为[待合并](plugins/bottack/skills/lark-issue-tracker/references/delivery.md#待合并)。下次巡检时，机器人核对人工操作、已验收提交和目标分支，再执行合并。确认仓库已合并后，机器人发布完成报告并将任务改为**已完成**。无合并请求时，机器人在人工验收通过后直接发布完成报告并更新状态。

@@ -63,8 +63,7 @@ class ProjectConfigTests(unittest.TestCase):
     def test_complete_tracker_and_switch_target(self):
         tracker = self.template["issueTracker"]
         tracker.update(provider="lark-base", baseToken="base", tableId="table", viewId="view",
-                       url="https://example.com", acceptanceRule="Review",
-                       decisionMakers=[{"personId": "person", "decisions": ["review"], "source": "owner"}])
+                       url="https://example.com")
         for key in ("fields", "states"):
             tracker[key] = {k: k for k in tracker[key]}
         self.cli("init", data=self.template)
@@ -75,7 +74,7 @@ class ProjectConfigTests(unittest.TestCase):
         self.assertEqual(changed["baseToken"], "base")
         self.assertEqual(changed["tableId"], "next")
         self.assertNotIn("authorization", changed)
-        for key in ("decisionMakers", "acceptanceRule", "viewId", "url"):
+        for key in ("viewId", "url"):
             self.assertFalse(changed[key])
         for key in ("fields", "states"):
             self.assertFalse(any(changed[key].values()))
@@ -86,6 +85,8 @@ class ProjectConfigTests(unittest.TestCase):
         for patch in ({"roles": {"review": "unknown"}}, {"roles": {"candidates": ["codex"]}},
                       {"tools": {"codex": {"command": [" "]}}}, {"tools": {"claude": None}},
                       {"issueTracker": {"authorization": {"execute": True}}},
+                      {"issueTracker": {"decisionMakers": []}},
+                      {"issueTracker": {"acceptanceRule": None}},
                       {"repository": {"authorization": {"deploy": True}}},
                       {"issueTracker": {"provider": "lark-base", "identity": "user"}},
                       {"issueTracker": {"handoffDirectory": "../outside"}},

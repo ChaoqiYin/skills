@@ -9,7 +9,7 @@
       "name": "bottack",
       "source": "./plugins/bottack",
       "description": "Bottack plugin with Codex and Claude Code delegation and Feishu Base issue tracking.",
-      "version": "0.1.20"
+      "version": "0.1.21"
     }
   ]
 }

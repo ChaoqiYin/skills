@@ -1,6 +1,6 @@
 # Bottack
 
-Bottack 在 Claude Code 和 Codex 中编排工程任务，也支持用飞书多维表格管理需求。安装插件后，普通开发请求仍按项目原有规则执行。
+Bottack 在 Claude Code 和 Codex 中编排工程任务，也支持用飞书多维表格管理需求。安装插件后，无需派工的普通开发请求仍按项目原有规则执行。
 
 用 [bottack:setup-bot](plugins/bottack/skills/setup-bot/SKILL.md) 配置项目。日常巡检和领单用 [bottack:bot-start](plugins/bottack/skills/bot-start/SKILL.md)。处理指定工程任务用 [bottack:bot-mode](plugins/bottack/skills/bot-mode/SKILL.md)。
 
@@ -13,6 +13,7 @@ Bottack 在 Claude Code 和 Codex 中编排工程任务，也支持用飞书多�
 | `.claude-plugin/plugin.json` | Claude Code 插件清单 |
 | `.codex-plugin/plugin.json` | Codex 插件清单 |
 | `config.json` | 默认工具命令、角色分工和可选的需求管理配置 |
+| `hooks/` | 会话启动钩子和派工提示 |
 | `skills/` | 初始化、编排、飞书需求管理和辅助技能及其引用文档 |
 
 ## 安装
@@ -33,7 +34,7 @@ codex plugin marketplace add .
 codex plugin add bottack@chaoqiyin-skills
 ```
 
-安装后启动新会话。
+首次安装或更新插件后，在 Codex 中用 `/hooks` 检查 `Loading bottack routing`。核对插件来源和脚本路径后，将该钩子设为可信，再启动新会话。Codex 不会运行未受信任的钩子。
 
 仓库提交并推送后，也可将本地市场地址 `.` 换成 `ChaoqiYin/skills`。
 
@@ -78,7 +79,7 @@ codex plugin add bottack@chaoqiyin-skills
 
 总体调度使用 `coordinator` 指定的工具。`bot-mode` 将目标、任务范围和项目路径交给 `coordinator` 会话，由 `coordinator` 派工、整合和验收。已承担该角色的会话直接继续协调流程。
 
-每份任务简报第一行要求先读取 [worker.md](plugins/bottack/skills/bot-mode/worker.md)。各任务角色使用同一契约，按 `PASS`、`ISSUES` 或 `BLOCKED` 返回证据。新任务默认新会话，恢复任务会话须核对状态与输入版本。
+协调简报指定总体编排或辅助技能。其他角色的简报首行要求按绝对路径读取 [worker.md](plugins/bottack/skills/bot-mode/worker.md)。各任务角色使用同一契约，按 `PASS`、`ISSUES` 或 `BLOCKED` 返回证据。新任务默认新会话，恢复任务会话须核对状态与输入版本。
 
 ## 辅助技能
 
@@ -195,7 +196,9 @@ Codex 使用 `codex exec`，Claude Code 使用 `claude --print`。简报通过�
 
 ## 技能加载
 
-插件不注册会话启动钩子。每个技能都声明禁止隐式调用的客户端策略。
+`SessionStart` 钩子只注入[派工提示](plugins/bottack/hooks/session-start-context.md)和 `bot-mode/SKILL.md`、`bot-mode/worker.md` 的绝对路径。会话在委派工程任务或启动多智能体协作前读取派工规则。普通请求缺少有效项目配置时暂停派工，不自动初始化或领单。子会话优先按启动简报指定的路径接续任务。钩子提供提示，不能拦截工具调用。要关闭提示，在启动客户端前设置环境变量 `BOTTACK_SESSION_HOOK=off`。
+
+每个技能都声明禁止隐式调用的客户端策略。
 
 | 客户端 | 技能目录内的文件 | 设置 |
 |---|---|---|

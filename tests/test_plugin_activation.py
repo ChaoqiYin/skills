@@ -1,5 +1,9 @@
 import json
+import os
 from pathlib import Path
+import shutil
+import subprocess
+import tempfile
 import unittest
 
 
@@ -7,14 +11,76 @@ REPOSITORY = Path(__file__).resolve().parents[1]
 PLUGIN = REPOSITORY / "plugins/bottack"
 
 
+def load_manifest(path):
+    def unique_keys(pairs):
+        values = dict(pairs)
+        if len(values) != len(pairs):
+            raise ValueError(f"Duplicate key in {path}")
+        return values
+
+    return json.loads(path.read_text(), object_pairs_hook=unique_keys)
+
+
 class PluginActivationTests(unittest.TestCase):
-    def test_neither_client_injects_a_session_prompt(self):
-        for runtime in ("claude", "codex"):
-            with self.subTest(runtime=runtime):
-                manifest = PLUGIN / f".{runtime}-plugin/plugin.json"
-                self.assertNotIn("hooks", json.loads(manifest.read_text()))
-        # Claude Code also discovers this file without a manifest entry.
-        self.assertFalse((PLUGIN / "hooks/hooks.json").exists())
+    def test_session_start_hooks(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            plugin = root / "installed plugin"
+            shutil.copytree(PLUGIN / "hooks", plugin / "hooks")
+            skill = plugin / "skills/bot-mode"
+            skill.mkdir(parents=True)
+            entries = [skill / "SKILL.md", skill / "worker.md"]
+            for entry in entries:
+                entry.write_text("Do not inject this file.")
+            context = (plugin / "hooks/session-start-context.md").read_text()
+            self.assertEqual(len(context.strip().split("\n\n")), 2)
+            self.assertIn("bot-mode/SKILL.md", context)
+            self.assertIn("worker.md", context)
+            self.assertIn("coordinator", context)
+            self.assertNotRegex(context, r"setup-bot|bot-start")
+
+            for runtime in ("claude", "codex"):
+                with self.subTest(runtime=runtime):
+                    manifest = load_manifest(PLUGIN / f".{runtime}-plugin/plugin.json")
+                    if runtime == "claude":
+                        self.assertNotIn("hooks", manifest)
+                        config = plugin / "hooks/hooks.json"
+                    else:
+                        config = plugin / manifest["hooks"]
+                    hooks = load_manifest(config)["hooks"]
+                    self.assertEqual(list(hooks), ["SessionStart"])
+                    event, = hooks["SessionStart"]
+                    sources = {"startup", "resume", "clear", "compact"}
+                    if runtime == "codex":
+                        sources.add("fork")
+                    self.assertEqual(set(event["matcher"].split("|")), sources)
+                    hook, = event["hooks"]
+                    self.assertEqual(hook["type"], "command")
+
+                    def run_hook(enabled=True):
+                        env = dict(os.environ, CLAUDE_PLUGIN_ROOT=str(plugin))
+                        env.pop("BOTTACK_SESSION_HOOK", None)
+                        if not enabled:
+                            env["BOTTACK_SESSION_HOOK"] = "off"
+                        return subprocess.run(
+                            hook["command"], shell=True, cwd=root, env=env,
+                            input='{"source":"startup","prompt":"PRIVATE_PAYLOAD"}',
+                            capture_output=True, text=True, timeout=5,
+                        )
+
+                    result = run_hook()
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout, f"{context}\n{entries[0]}\n{entries[1]}\n")
+                    disabled = run_hook(enabled=False)
+                    self.assertEqual(disabled.returncode, 0, disabled.stderr)
+                    self.assertEqual(disabled.stdout, "")
+                    for entry in entries:
+                        entry.unlink()
+                        missing = run_hook()
+                        self.assertNotEqual(missing.returncode, 0)
+                        self.assertEqual(missing.stdout, "")
+                        entry.write_text("Do not inject this file.")
+            self.assertEqual(list(root.iterdir()), [plugin])
 
     def test_all_skills_require_explicit_invocation(self):
         skills = PLUGIN / "skills"

@@ -1,6 +1,6 @@
 # 角色与工具配置
 
-派工使用项目根目录的 `.bottack/config.json`。插件[默认模板](../../../config.json)仅供初始化选择，不能代替项目分工。配置结构见[配置定义](../../setup-bot/assets/config.schema.json)，配置缺失、无效或需要持久调整时使用 [setup-bot](../../setup-bot/SKILL.md)。
+派工使用项目根目录的 `.bottack/config.json`。插件[默认模板](../../../config.json)仅供初始化选择，不能代替项目分工。配置结构见[配置定义](../../setup-bot/assets/config.schema.json)，配置缺失或无效时按[入口规则](../SKILL.md#二、核对配置和任务)处理。
 
 ## 读取与调整
 

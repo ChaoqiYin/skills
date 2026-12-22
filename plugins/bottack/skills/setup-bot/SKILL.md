@@ -38,9 +38,11 @@ description: 初始化项目或升级已有项目配置，查看或调整角色�
 
 ## 飞书配置
 
-首次启用时确认接入方式、任务表和是否初始化表结构。默认建议应用直连。按[需求管理配置](../lark-issue-tracker/references/configuration.md)核验机器人、任务表、字段、状态和视图。单独切换方式时只读复核，保留现有映射。变更目标时清空原表映射，重新核验。
+未启用飞书时跳过飞书检查。首次启用时确认接入方式、任务表和是否初始化表结构。默认建议应用直连。
 
-已启用的配置引用变量时，用[凭据脚本](../lark-issue-tracker/scripts/credentials.py)加 `--project "$project_root"` 准备本地凭据文件。缺少凭据时让用户在本机填写，禁止在聊天中索取或展示。重置表结构前，先展示预览。用户确认后才应用。未启用飞书时跳过飞书检查。
+1. 按[接入方式](../lark-issue-tracker/references/configuration.md#接入方式)保存配置并准备凭据。
+2. 启用飞书、切换接入方式或更换任务表时，先运行飞书技能的[应用权限检查](../lark-issue-tracker/references/configuration.md#检查应用权限)。列出全部缺项和开通步骤。检查未通过时保留配置，标记飞书配置未完成。
+3. 检查通过后，按[核验与保存](../lark-issue-tracker/references/configuration.md#核验与保存)复核目标和映射。重置前展示预览，用户确认后才应用。
 
 ## 生成验证技能
 

@@ -62,11 +62,50 @@ FEISHU_APP_SECRET=
 - 发布用 `drive +add-comment --type bitable --doc` 传表格标识，另传 `--block-id` 指定表、记录、视图。回复用 `drive +add-reply --type bitable --token` 传表格标识和 `--comment-id`。两者都用 `--content` 传数组，如 `[{"type":"mention_user","mention_user":"ou_example"},{"type":"text","text":"\nExample"}]`。按[评论与回复](comments.md#评论与回复)核对负责人和发送结果。
 - `contact +user-get --user-id` 按应用内的 open_id 核验人员。
 
+## 检查应用权限
+
+确认任务表链接并准备好凭据后，在解析链接或预览重置前运行[权限检查脚本](../scripts/check_permissions.py)。将 `tracker_skill_directory` 设为本技能目录的绝对路径，`project_root` 设为项目根目录。
+
+```bash
+python3 "$tracker_skill_directory/scripts/check_permissions.py" --project "$project_root"
+```
+
+- 新链接含 `/wiki/` 时加 `--wiki`，普通表格链接加 `--base`。省略这两个参数时，脚本按配置中的链接判断。
+- 本次要初始化或重置表结构时加 `--reset`，检查创建、更新和删除字段的权限。可与链接参数同时使用。
+
+脚本按项目接入方式读取应用详情，只核对应用身份的权限。按输出的 `status` 处理结果。
+
+| 结果 | 操作 |
+|---|---|
+| `ok` | 继续[核验与保存](#核验与保存)。应用权限无法证明机器人有权读写目标表。 |
+| `missing` | 逐项列出 `missing_scopes` 中的权限标识和用途。提醒用户按下方步骤开通。 |
+| `unverified` | 单独列出 `unverified_scopes` 中无法确认身份的权限。若同时有 `missing_scopes`，仍要列出缺项。查询失败时按 `error` 检查配置、凭据、命令行或网络，不推断缺权。 |
+| `skipped` | 项目未启用飞书，跳过后续检查。 |
+
+报告缺项时，按操作说明影响。只展示脚本列出的完整权限标识。
+
+| 权限 | 用途 |
+|---|---|
+| `base:table:read`、`base:view:read`、`base:field:read` | 读取数据表、视图和字段 |
+| `base:record:read`、`base:record:create`、`base:record:update` | 读取、创建和更新需求 |
+| `base:history:read` | 核对人工操作 |
+| `docs:document.comment:read`、`docs:document.comment:create` | 读取和发布评论与回复 |
+| `docs:document.media:upload` | 上传交付附件 |
+| `contact:user.base:readonly` | 核验负责人 |
+| `wiki:node:read` | 解析知识库链接 |
+| `base:field:create`、`base:field:update`、`base:field:delete` | 重置时创建、更新和删除字段 |
+
+检查未通过时，保留配置并暂停飞书接入。告知用户如何补齐权限。
+
+1. 在[飞书开放平台](https://open.feishu.cn/app)选择当前接入的应用。
+2. 打开**权限管理**，在**应用身份权限**中搜索并开通列出的缺项。对无法确认的权限，先核实应用身份的授权状态。
+3. 按平台提示发布版本并等待审批生效。使用原参数重新运行检查。
+
 ## 核验与保存
 
 1. 复用已确认的表链接，缺少时询问。以机器人身份核验多维表格、数据表、评论视图和访问能力。通过[配置脚本](../../setup-bot/scripts/config.py)保存真实的 `url`、`baseToken`、`tableId`、`viewId`。更换目标时清空原字段映射和状态映射，重新核实人员与业务决定权限。
 2. 仅切换接入方式时保留目标、表结构和映射，只读复核机器人访问能力和人员标识。命令行模式在更新时传 `{"app":null}` 移除直连设置。重复初始化或调整角色不重置已有表。
-3. 首次启用或明确要求重置时按[标准重置](#标准重置)预览，用户确认预览方案后再应用。其他情况只读核验字段和状态，缺项时报告未完成。核验机器人权限时禁止试写或试发提及。
+3. 首次启用且用户选择初始化表结构，或明确要求重置时按[标准重置](#标准重置)预览，用户确认预览方案后再应用。其他情况只读核验字段和状态，缺项时报告未完成。目标读取失败时，核对链接、机器人协作权限和表内访问范围。将资源访问问题与应用权限缺项分开报告。禁止试写记录、上传测试附件或试发评论和提及。
 
 向下列命令的标准输入传入只包含本次变更的模块对象，例如 `{"states":{"awaiting_merge":"待合并"}}`。完成配置后执行检查。命令中的 `config_script` 为配置脚本绝对路径。
 

@@ -15,6 +15,7 @@ SCHEMA = json.loads((ROOT / "assets/config.schema.json").read_bytes())
 PROPERTIES = SCHEMA["properties"]
 SECTIONS = ("roles", "tools", "verification", "issueTracker")
 TYPES = {"string": str, "array": list, "object": dict, "boolean": bool, "null": type(None)}
+FIELD_ID = re.compile(r"[a-zA-Z0-9_-]+")
 
 
 def unique(pairs):
@@ -39,28 +40,44 @@ def check_shape(value, rule, name):
         raise ValueError(f"{name}: expected {rule['const']}")
     if "enum" in rule and value not in rule["enum"]:
         raise ValueError(f"{name}: invalid choice")
-    if "type" not in rule:
-        return
-    kinds = rule["type"]
-    if isinstance(kinds, str):
-        kinds = [kinds]
-    if not isinstance(value, tuple(TYPES[k] for k in kinds)):
-        raise ValueError(f"{name}: expected {kinds}")
+    if "allOf" in rule:
+        for part in rule["allOf"]:
+            check_shape(value, part, name)
+    if "if" in rule:
+        try:
+            check_shape(value, rule["if"], name)
+        except ValueError:
+            pass
+        else:
+            if "then" in rule:
+                check_shape(value, rule["then"], name)
+    kinds = rule.get("type")
+    if kinds is not None:
+        if isinstance(kinds, str):
+            kinds = [kinds]
+        if not isinstance(value, tuple(TYPES[k] for k in kinds)):
+            raise ValueError(f"{name}: expected {kinds}")
     if isinstance(value, dict):
-        properties = rule["properties"]
+        properties = rule.get("properties", {})
         for key in rule.get("required", []):
             if key not in value:
                 raise ValueError(f"{name}.{key}: required")
         for key, item in value.items():
             if key not in properties:
-                raise ValueError(f"{name}.{key}: unknown property")
+                if rule.get("additionalProperties") is False or (
+                        "properties" in rule and "additionalProperties" not in rule
+                        and "type" in rule):
+                    raise ValueError(f"{name}.{key}: unknown property")
+                continue
             check_shape(item, properties[key], f"{name}.{key}")
     elif isinstance(value, list):
         if len(value) < rule.get("minItems", 0):
             raise ValueError(f"{name}: too few items")
-        for index, item in enumerate(value):
-            check_shape(item, rule["items"], f"{name}[{index}]")
-    elif isinstance(value, str) and ("\0" in value or not re.search(rule["pattern"], value)):
+        if "items" in rule:
+            for index, item in enumerate(value):
+                check_shape(item, rule["items"], f"{name}[{index}]")
+    elif isinstance(value, str) and "pattern" in rule \
+            and ("\0" in value or not re.search(rule["pattern"], value)):
         raise ValueError(f"{name}: invalid text")
 
 
@@ -71,35 +88,59 @@ def local_path(project, text, name):
     return target
 
 
+def check_field_mappings(tracker):
+    mapping = tracker.get("fields", {})
+    if not isinstance(mapping, dict):
+        return
+    seen = {}
+    for key, value in mapping.items():
+        if value is None:
+            continue
+        if not isinstance(value, str) or not FIELD_ID.fullmatch(value):
+            raise ValueError(f"issueTracker.fields.{key}: invalid field ID")
+        if value in seen:
+            raise ValueError(
+                "Conflicting issueTracker.fields mapping: duplicate mapping for "
+                f"{seen[value]} and {key}")
+        seen[value] = key
+
+
 def check_tracker(project, config, complete):
     tracker = config.get("issueTracker", {})
     if "handoffDirectory" in tracker:
         directory = local_path(project, tracker["handoffDirectory"], "handoffDirectory")
         if directory.exists() and not directory.is_dir():
             raise ValueError("handoffDirectory: expected a directory")
+    check_field_mappings(tracker)
     if tracker.get("provider") != "lark-base":
         return
     if tracker.get("identity") != "bot":
         raise ValueError("issueTracker.identity: expected bot")
-    if "app" in tracker:
-        spec = importlib.util.spec_from_file_location(
-            "credentials", ROOT.parent / "lark-issue-tracker/scripts/credentials.py")
-        credentials = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(credentials)
-        credentials.validate_app(tracker["app"])
-        credentials.source(project, config)
+    if not isinstance(tracker.get("app"), dict):
+        raise ValueError("issueTracker.app: required for lark-base")
+    spec = importlib.util.spec_from_file_location(
+        "credentials", ROOT.parent / "lark-issue-tracker/scripts/credentials.py")
+    credentials = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(credentials)
+    credentials.validate_app(tracker["app"])
+    credentials.source(project, config)
     if not complete:
         return
     check_mappings(tracker)
 
 
 def check_mappings(tracker, *, creating_task_type=False):
-    missing = [key for key in ("url", "baseToken", "tableId", "viewId") if not tracker.get(key)]
+    check_field_mappings(tracker)
+    missing = [key for key in ("url", "baseToken", "tableId") if not tracker.get(key)]
     for key in ("fields", "states"):
         mapping = tracker.get(key, {})
         keys = PROPERTIES["issueTracker"]["properties"][key]["properties"]
         missing.extend(f"{key}.{k}" for k in keys if not mapping.get(k)
-                       and not (creating_task_type and key == "fields" and k == "taskType"))
+                       and not (creating_task_type and key == "fields" and k == "taskType")
+                       and not (key == "fields" and k in ("userAttachments", "parentRecord")))
+        if key == "fields" and mapping.get("userAttachments") == mapping.get("attachments") \
+                and mapping.get("userAttachments"):
+            raise ValueError("issueTracker.fields: userAttachments must differ from attachments")
         values = [v for v in mapping.values() if v]
         if len(values) != len(set(values)):
             raise ValueError(f"issueTracker.{key}: duplicate mapping")
@@ -209,8 +250,6 @@ def apply_patch(config, patch):
         if tracker.get("baseToken", current.get("baseToken")) != current.get("baseToken"):
             current["tableId"] = None
     merge(config, patch)
-    if isinstance(tracker, dict) and tracker.get("app", False) is None:
-        config["issueTracker"].pop("app")
 
 
 def main():

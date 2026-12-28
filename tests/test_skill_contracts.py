@@ -95,6 +95,24 @@ class SkillContracts(unittest.TestCase):
             self.assertEqual(len(lines), 1)
             self.assertNotIn("bottack:", lines[0])
 
+    def test_direct_api_only_docs_and_credentials_contract(self):
+        pages = [ROOT / "README.md", *SKILLS.rglob("*.md")]
+        forbidden = ("lark-cli", "lark-drive", "lark-shared", "lark-contact",
+                     "--as bot", "--format json", "\u63a5\u5165\u65b9\u5f0f",
+                     "\"app\":null", "app:null")
+        for page in pages:
+            text = page.read_text()
+            for phrase in forbidden:
+                with self.subTest(page=page.relative_to(ROOT), phrase=phrase):
+                    self.assertNotIn(phrase, text)
+        configuration = (TRACKER / "references/configuration.md").read_text()
+        for phrase in ("issueTracker.app", "envFile", "\u65e7\u9879\u76ee\u8fc1\u79fb"):
+            self.assertIn(phrase, configuration)
+        schema = json.loads((SKILLS / "setup-bot/assets/config.schema.json").read_text())
+        self.assertEqual(schema["allOf"][0]["then"]["required"], ["envFile"])
+        self.assertEqual(
+            schema["properties"]["issueTracker"]["allOf"][0]["then"]["required"], ["app"])
+
     def test_workflow_handoff_and_conditional_skill_paths(self):
         references = SKILLS / "bot-mode/references"
         execution = (references / "execution.md").read_text()
@@ -117,6 +135,47 @@ class SkillContracts(unittest.TestCase):
                     [(references / link).resolve() for link in links],
                     [SKILLS / name / "SKILL.md" for name in expected.get(rule, [])],
                 )
+
+    def test_task_type_template_and_parent_record_contract(self):
+        labels = json.loads((TRACKER / "assets/table-ui.json").read_text())
+        config = json.loads((PLUGIN / "config.json").read_text())["issueTracker"]
+        schema = json.loads(
+            (SKILLS / "setup-bot/assets/config.schema.json").read_text())
+        self.assertEqual(labels["taskTypes"], ["缺陷", "需求", "任务"])
+        self.assertEqual(labels["fields"]["parentRecord"], "\u7236\u8bb0\u5f55")
+        self.assertIn("parentRecord", config["fields"])
+        self.assertIsNone(config["fields"]["parentRecord"])
+        self.assertIn(
+            "parentRecord",
+            schema["properties"]["issueTracker"]["properties"]["fields"]["properties"])
+        self.assertEqual(len(labels["fields"]), 12)
+        self.assertEqual(set(labels["fields"]), set(config["fields"]))
+        configuration = (TRACKER / "references/configuration.md").read_text()
+        self.assertIn("\u5341\u4e8c\u5217", configuration)
+        self.assertIn("parentRecord", configuration)
+        self.assertIn(labels["fields"]["parentRecord"], configuration)
+        claiming = (TRACKER / "references/claiming.md").read_text()
+        self.assertTrue((TRACKER / "references/child-records.md").is_file())
+        self.assertNotIn("--view-id", claiming)
+        self.assertNotIn("view-get-filter", claiming)
+        script = (TRACKER / "scripts/claim.py").read_text()
+        self.assertIn("TASK_TYPE = \"任务\"", script)
+
+    def test_claiming_rules_use_one_shared_script_and_docs(self):
+        tracker = SKILLS / "lark-issue-tracker"
+        claiming = (tracker / "references/claiming.md").read_text()
+        start = (SKILLS / "bot-start/SKILL.md").read_text()
+        workflow = (SKILLS / "bot-mode/SKILL.md").read_text()
+        for script in ("claim.py", "child_record.py", "hierarchy.py", "record_ops.py"):
+            self.assertTrue((tracker / "scripts" / script).is_file())
+        for page in (start, workflow):
+            self.assertIn("claiming.md", page)
+            self.assertIn("claim.py", page)
+            self.assertNotIn("视图", page)
+        for phrase in ("分页", "单条记录", "记录 ID", "状态"):
+            self.assertIn(phrase, start)
+        for phrase in ("scan", "check", "verify", "promote", "不按新领单条件过滤"):
+            self.assertIn(phrase, claiming)
 
     def test_verification_paths_share_environment_preparation(self):
         policy = SKILLS / "autonomous-execution/SKILL.md"

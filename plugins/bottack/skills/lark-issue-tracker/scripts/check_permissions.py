@@ -4,12 +4,10 @@
 import argparse
 import json
 from pathlib import Path
-import subprocess
 import sys
 from urllib.parse import urlsplit
 
 import feishu_api
-import lark_bot
 
 
 # Recommend the narrow scope for each operation. Accept existing alternatives.
@@ -28,31 +26,15 @@ REQUIRED = {
     "contact:user.base:readonly": ("contact:contact.base:readonly", "contact:contact:readonly_as_app", "contact:contact"),
 }
 RESET = ("base:field:create", "base:field:update", "base:field:delete")
-
-
-def cli(*args):
-    return subprocess.run(["lark-cli", *args], capture_output=True, check=True,
-                          timeout=90, text=True).stdout
+# Only needed when issueTracker.fields.userAttachments is configured.
+DOWNLOAD = {"docs:document.media:download": ("drive:drive:readonly", "drive:drive")}
 
 
 def application_scopes(project, config):
-    client = None
-    if "app" in config["issueTracker"]:
-        client = feishu_api.Client(config, project)
-        app_id = client.credentials["app_id"]
-    else:
-        app_id = json.loads(cli("config", "show"))["appId"]
+    client = feishu_api.Client(config, project)
+    app_id = client.credentials["app_id"]
     path = "/application/v6/applications/" + feishu_api.identifier(app_id)
-    if client:
-        data = client.request("GET", path, query={"lang": "zh_cn"})
-    else:
-        # auth scopes may filter the response to user permissions.
-        raw = cli("api", "GET", "/open-apis" + path, "--params", '{"lang":"zh_cn"}',
-                  "--as", "bot", "--format", "json")
-        envelope = lark_bot.parse_envelope(raw, True)
-        if not envelope:
-            raise ValueError
-        data = envelope["data"]
+    data = client.request("GET", path, query={"lang": "zh_cn"})
     app = data["app"]
     if app.get("app_id", app_id) != app_id or not isinstance(app["scopes"], list):
         raise ValueError
@@ -71,12 +53,14 @@ def permitted(scopes, name, alternatives):
     return bool(scopes.intersection(alternatives))
 
 
-def compare(scopes, wiki, reset):
+def compare(scopes, wiki, reset, user_attachments=False):
     required = dict(REQUIRED)
     if wiki:
         required["wiki:node:read"] = ("wiki:wiki:readonly", "wiki:wiki")
     if reset:
         required.update(dict.fromkeys(RESET, ()))
+    if user_attachments:
+        required.update(DOWNLOAD)
 
     granted, untyped = set(), set()
     for item in scopes:
@@ -111,6 +95,7 @@ def main(argv=None):
     parser.add_argument("--reset", action="store_true", help="Include field management.")
     args = parser.parse_args(argv)
     stage = "configuration"
+    message = None
     try:
         config = json.loads((args.project / ".bottack/config.json").read_text(encoding="utf-8"))
         tracker = config.get("issueTracker", {})
@@ -122,10 +107,15 @@ def main(argv=None):
         wiki = args.wiki or (not args.base and "/wiki/" in urlsplit(tracker.get("url") or "").path)
         stage = "application_scopes"
         scopes = application_scopes(args.project, config)
-        result = compare(scopes, wiki, args.reset)
+        fields = tracker.get("fields")
+        user_attachments = (isinstance(fields, dict)
+                            and isinstance(fields.get("userAttachments"), str)
+                            and bool(fields["userAttachments"].strip()))
+        result = compare(scopes, wiki, args.reset, user_attachments=user_attachments)
     except feishu_api.Failure as error:
         stage = error.kind
-    except (ValueError, TypeError, KeyError, AttributeError, OSError, subprocess.SubprocessError):
+        message = str(error)
+    except (ValueError, TypeError, KeyError, AttributeError, OSError):
         pass
     else:
         status = "missing" if result["missing_scopes"] else "ok"
@@ -133,7 +123,10 @@ def main(argv=None):
             status = "unverified"
         print(json.dumps({"status": status, **result}))
         return {"ok": 0, "missing": 1, "unverified": 2}[status]
-    print(json.dumps({"status": "unverified", "error": stage}))
+    failure = {"status": "unverified", "error": stage}
+    if message:
+        failure["message"] = message
+    print(json.dumps(failure))
     return 2
 
 

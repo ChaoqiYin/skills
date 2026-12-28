@@ -5,10 +5,12 @@
     "status": "任务状态",
     "taskType": "任务类型",
     "details": "需求详情",
+    "userAttachments": "用户附件",
     "acceptance": "验收标准",
     "priority": "优先级",
     "assignee": "负责人",
     "dependencies": "前置任务",
+    "parentRecord": "父记录",
     "attachments": "交付附件"
   },
   "states": {
@@ -24,7 +26,8 @@
   },
   "taskTypes": [
     "缺陷",
-    "需求"
+    "需求",
+    "任务"
   ],
   "priorities": [
     "紧急",

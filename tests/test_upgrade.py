@@ -13,6 +13,9 @@ SCRIPT = PLUGIN / "skills/setup-bot/scripts/upgrade.py"
 SPEC = importlib.util.spec_from_file_location("upgrade", SCRIPT)
 upgrade = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(upgrade)
+SCHEMA = PLUGIN / "skills/setup-bot/assets/config.schema.json"
+HAS_PARENT_SCHEMA = "parentRecord" in json.loads(SCHEMA.read_bytes())["properties"][
+    "issueTracker"]["properties"]["fields"]["properties"]
 
 
 class UpgradeTests(unittest.TestCase):
@@ -114,6 +117,46 @@ class UpgradeTests(unittest.TestCase):
         self.assertNotIn("recordings", fields)
         self.assertNotIn("progress", fields)
 
+    def test_preserves_legacy_parent_record_mapping_when_null_or_field_id(self):
+        if not HAS_PARENT_SCHEMA:
+            self.skipTest("Frozen parentRecord config schema is required to save a valid mapping")
+        for value in (None, "fldParent"):
+            with self.subTest(value=value):
+                self.setUp()
+                self.tracker["fields"]["parentRecord"] = value
+                self.config["repository"] = {"authorization": {"merge": False}}
+                original = self.write()
+                preview = upgrade.upgrade(self.project)
+                self.assertTrue(preview["changed"])
+                self.assertNotIn("parentRecord", " ".join(preview["actions"]))
+                self.assertEqual(self.path.read_bytes(), original)
+                result = upgrade.upgrade(self.project, preview["digest"])
+                self.assertEqual(Path(result["backup"]).read_bytes(), original)
+                fields = json.loads(self.path.read_bytes())["issueTracker"]["fields"]
+                self.assertEqual(fields["parentRecord"], value)
+                self.assertNotIn("repository", json.loads(self.path.read_bytes()))
+                self.assertFalse(upgrade.upgrade(self.project)["changed"])
+
+    def test_invalid_parent_record_value_blocks_before_remote_or_local_write(self):
+        for value in ({"field": "fldParent"}, 1, "", "bad id!"):
+            with self.subTest(value=value):
+                self.setUp()
+                self.tracker["fields"]["parentRecord"] = value
+                original = self.write()
+                with self.assertRaises(ValueError):
+                    upgrade.upgrade(self.project)
+                self.assertEqual(self.path.read_bytes(), original)
+                self.assertFalse(list(self.path.parent.glob("*.bak")))
+
+    def test_migrate_keeps_parent_record_mapping(self):
+        for value in (None, "fldParent"):
+            with self.subTest(value=value):
+                config = json.loads(json.dumps(self.config))
+                config["issueTracker"]["fields"]["parentRecord"] = value
+                actions = upgrade.migrate(config)
+                self.assertEqual(config["issueTracker"]["fields"]["parentRecord"], value)
+                self.assertNotIn("parentRecord", " ".join(actions))
+
     def test_unknown_and_conflicting_data_remain_untouched(self):
         for changes in ({"version": 99}, {"custom": "original"},
                         {"repository": {"authorization": {"push": True}, "custom": "keep"}},
@@ -152,9 +195,85 @@ class UpgradeTests(unittest.TestCase):
             upgrade.upgrade(other, digest)
         self.assertFalse(list(self.project.rglob("*.bak")))
 
+    def test_existing_app_without_env_file_uses_template_path(self):
+        self.config.pop("envFile")
+        self.tracker.update(provider="lark-base", baseToken="base", tableId="table",
+                            viewId="view", url="https://example.org")
+        self.tracker["fields"] = {key: f"fld{position}"
+                                  for position, key in enumerate(self.tracker["fields"])}
+        self.tracker["states"] = {key: key for key in self.tracker["states"]}
+        original = self.write()
+        seen = {}
+
+        def plan(project, config, raw):
+            seen["envFile"] = config["envFile"]
+            seen["app"] = config["issueTracker"]["app"]
+            return dict(changed=False, digest="d", actions=[])
+
+        with patch.object(upgrade, "sibling") as load:
+            load.return_value.plan.side_effect = plan
+            preview = upgrade.upgrade(self.project)
+            self.assertTrue(preview["changed"])
+            self.assertIn("Set envFile to the project template path", preview["actions"])
+            self.assertEqual(self.path.read_bytes(), original)
+            result = upgrade.upgrade(self.project, preview["digest"])
+            self.assertIsNotNone(result["backup"])
+            self.assertEqual(json.loads(self.path.read_bytes())["envFile"],
+                             upgrade.DEFAULTS["envFile"])
+            self.assertFalse(upgrade.upgrade(self.project)["changed"])
+        self.assertEqual(seen["envFile"], upgrade.DEFAULTS["envFile"])
+        self.assertEqual(seen["app"], self.tracker["app"])
+
+    def test_env_file_default_requires_existing_app_and_explicit_value(self):
+        config = json.loads(json.dumps(self.config))
+        config["issueTracker"]["provider"] = "lark-base"
+        config.pop("envFile")
+        upgrade.migrate(config)
+        self.assertEqual(config["envFile"], upgrade.DEFAULTS["envFile"])
+        for change in (lambda c: c["issueTracker"].pop("app"),
+                       lambda c: c.update(envFile=None)):
+            with self.subTest(change=change):
+                config = json.loads(json.dumps(self.config))
+                config["issueTracker"]["provider"] = "lark-base"
+                config.pop("envFile")
+                change(config)
+                upgrade.migrate(config)
+                with self.assertRaises(ValueError):
+                    upgrade.manager.validate_config(self.path, config)
+
+    def test_missing_or_invalid_credentials_block_before_remote_or_write(self):
+        cases = [
+            lambda c: c["issueTracker"].pop("app"),
+            lambda c: c.update(envFile=None),
+            lambda c: c["issueTracker"].update(app=None),
+            lambda c: c["issueTracker"]["app"].update(appSecretEnv="${FEISHU_APP_ID}"),
+            lambda c: c["issueTracker"]["app"].update(appSecretEnv="bad-name"),
+            lambda c: c.update(envFile="${BAD}"),
+        ]
+        for index, change in enumerate(cases):
+            with self.subTest(index=index):
+                self.setUp()
+                tracker = self.tracker
+                tracker.update(provider="lark-base", baseToken="base", tableId="table",
+                               viewId="view", url="https://example.org")
+                tracker["fields"] = {key: f"fld{position}"
+                                     for position, key in enumerate(tracker["fields"])}
+                tracker["states"] = {key: key for key in tracker["states"]}
+                change(self.config)
+                original = self.write()
+                mapping = json.loads(original)["issueTracker"]
+                with patch.object(upgrade, "sibling") as load, \
+                        patch.object(subprocess, "Popen",
+                                     side_effect=AssertionError("unexpected process")):
+                    with self.assertRaisesRegex(ValueError, "app|envFile|credential|required"):
+                        upgrade.upgrade(self.project)
+                    load.assert_not_called()
+                self.assertEqual(self.path.read_bytes(), original)
+                self.assertEqual(json.loads(self.path.read_bytes())["issueTracker"], mapping)
+                self.assertEqual(list(self.path.parent.iterdir()), [self.path])
+
     def test_remote_retry_after_interruption_and_concurrent_change(self):
         self.tracker["authorization"] = {"execute": False}
-        self.tracker.pop("app")
         self.tracker.update(provider="lark-base", baseToken="base", tableId="table",
                             viewId="view", url="https://example.org")
         self.tracker["fields"] = {k: k for k in self.tracker["fields"]}
@@ -164,7 +283,7 @@ class UpgradeTests(unittest.TestCase):
 
         def plan(project, config, original):
             tracker = config["issueTracker"]
-            self.assertNotIn("app", tracker)
+            self.assertEqual(tracker["app"], self.tracker["app"])
             self.assertNotIn("authorization", tracker)
             tracker["states"]["awaiting_merge"] = "mapped"
             return dict(changed=pending, digest=str(pending), actions=["map"])
@@ -185,7 +304,8 @@ class UpgradeTests(unittest.TestCase):
             upgrade.upgrade(self.project, fresh["digest"])
             remote.apply.assert_called_once()
             self.assertFalse(upgrade.upgrade(self.project)["changed"])
-            self.assertNotIn("app", json.loads(self.path.read_bytes())["issueTracker"])
+            self.assertEqual(json.loads(self.path.read_bytes())["issueTracker"]["app"],
+                             self.tracker["app"])
 
     def test_race_before_save_does_not_overwrite_other_writers(self):
         self.config["repository"] = {"authorization": {"merge": False}}

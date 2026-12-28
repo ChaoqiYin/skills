@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
-"""Route project operations to Feishu or the local bot CLI."""
+"""Route project operations to the Feishu application API."""
 
 import hashlib
 import json
 from pathlib import Path
 import re
-import subprocess
 import sys
+
+import record_query
+from feishu_api import Client, Failure, execute
 
 
 DOMAINS = frozenset({"base", "drive", "contact"})
+IDENTIFIER = re.compile(r"[a-zA-Z0-9_-]+")
 SECRET_KEYS = frozenset({
     "tenant_access_token", "appsecret", "app_secret", "accesstoken", "access_token",
     "refreshtoken", "refresh_token", "authorization", "client_secret",
@@ -70,21 +73,32 @@ def reject_constant(value):
     raise ValueError(value)
 
 
-def parse_envelope(raw, expected_ok):
-    try:
-        envelope = json.loads(
-            raw,
-            parse_constant=reject_constant,
-        )
-    except (ValueError, RecursionError):
-        return None
-    if (
-        not isinstance(envelope, dict)
-        or envelope.get("ok") is not expected_ok
-        or envelope.get("identity") != "bot"
-    ):
-        return None
-    return envelope
+def validate_record_list_arguments(arguments):
+    if arguments[:2] != ["base", "+record-list"]:
+        return
+    index = 2
+    seen_filter = False
+    while index < len(arguments):
+        flag = arguments[index]
+        if flag.startswith("--filter-json=") or flag.startswith("--field-id=") \
+                or flag.startswith("--view-id=") or flag == "--view-id":
+            raise ValueError
+        if flag in ("--filter-json", "--field-id"):
+            if index + 1 >= len(arguments):
+                raise ValueError
+            value = arguments[index + 1]
+            if flag == "--filter-json":
+                if seen_filter:
+                    raise ValueError
+                seen_filter = True
+                record_query.parse_filter_json(value)
+            elif value.startswith("@"):
+                raise ValueError
+            elif not isinstance(value, str) or not IDENTIFIER.fullmatch(value):
+                raise ValueError
+            index += 2
+            continue
+        index += 1
 
 
 def main(arguments):
@@ -112,6 +126,10 @@ def main(arguments):
             "filter, output redirection, and internal separator options are forbidden.",
         )
     try:
+        validate_record_list_arguments(arguments)
+    except ValueError:
+        return reject("invalid_arguments", "Invalid record list filter, field ID, or view ID.")
+    try:
         raw = (project / ".bottack/config.json").read_bytes()
         if digest is not None and hashlib.sha256(raw).hexdigest() != digest:
             return reject("configuration", "Project configuration changed during reset.")
@@ -120,49 +138,25 @@ def main(arguments):
         if (not isinstance(tracker, dict) or tracker.get("provider") != "lark-base"
                 or tracker.get("identity") != "bot"):
             raise ValueError
+        if not isinstance(tracker.get("app"), dict):
+            raise KeyError
     except (OSError, ValueError, KeyError, TypeError):
-        return reject("configuration", "Expected an enabled bot in .bottack/config.json.")
-    if "app" in tracker:
-        from feishu_api import Client, Failure, execute
-        client = None
-        try:
-            client = Client(config, project)
-            data = execute(client, arguments)
-            emit({"ok": True, "identity": "bot", "data": data}, sys.stdout)
-            return 0
-        except Failure as error:
-            return reject(error.kind, str(error), error.status, bool(client and client.writing))
-        except (ValueError, KeyError, TypeError, OSError, IndexError, AttributeError):
-            return reject("api_error", "Invalid arguments, file or API response.", 1,
-                          bool(client and client.writing))
-    try:
-        result = subprocess.run(
-            ["lark-cli", *arguments, "--as", "bot", "--format", "json"],
-            capture_output=True,
-            text=True,
-            errors="replace",
-            check=False,
-        )
-    except OSError:
-        return reject("launch_failed", "Unable to launch lark-cli.", exit_code=127)
-
-    exit_code = result.returncode
-    if exit_code < 0:
-        exit_code = 128 - exit_code
-    envelope = parse_envelope(
-        result.stdout if exit_code == 0 else result.stderr,
-        expected_ok=exit_code == 0,
-    )
-    if envelope is None:
         return reject(
-            "invalid_upstream_envelope",
-            "The CLI result could not be verified as a bot JSON envelope. "
-            "A write may already have occurred.",
-            exit_code=exit_code or 1,
-            uncertain=True,
+            "configuration",
+            "Expected an enabled bot issue tracker with issueTracker.app and "
+            "top-level envFile in .bottack/config.json.",
         )
-    emit(envelope, sys.stdout if exit_code == 0 else sys.stderr)
-    return exit_code
+    client = None
+    try:
+        client = Client(config, project)
+        data = execute(client, arguments)
+        emit({"ok": True, "identity": "bot", "data": data}, sys.stdout)
+        return 0
+    except Failure as error:
+        return reject(error.kind, str(error), error.status, bool(client and client.writing))
+    except (ValueError, KeyError, TypeError, OSError, IndexError, AttributeError):
+        return reject("api_error", "Invalid arguments, file or API response.", 1,
+                      bool(client and client.writing))
 
 
 if __name__ == "__main__":

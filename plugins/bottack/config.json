@@ -38,10 +38,12 @@
       "status": null,
       "taskType": null,
       "details": null,
+      "userAttachments": null,
       "acceptance": null,
       "priority": null,
       "assignee": null,
       "dependencies": null,
+      "parentRecord": null,
       "attachments": null
     },
     "states": {

@@ -6,7 +6,7 @@ description: 为同一个问题获取多个独立方案，交由 judge 比较，
 
 # 比较独立方案
 
-读取 [角色定义](../bot-mode/references/roles.md) 和 [辅助流程交接](../bot-mode/references/execution.md#辅助流程交接)。`coordinator` 组织流程，`candidates` 和 `judge` 的工具分工来自项目 `.bottack/config.json`，模型沿用各工具的本地设置。
+`coordinator` 按[角色定义](../bot-mode/references/roles.md)及[辅助流程交接](../bot-mode/references/execution.md#辅助流程交接)组织候选与裁决。
 
 ## 一、明确比较标准
 
@@ -17,7 +17,7 @@ description: 为同一个问题获取多个独立方案，交由 judge 比较，
 
 ## 二、获取独立产物
 
-按[任务会话契约](../bot-mode/worker.md)分派 `candidates`。要求说明选择依据、未采用的方案和检查结果。首次提交前禁止互读。
+按[任务简报](../bot-mode/references/execution.md#任务简报)分派 `candidates`，要求说明选择依据、未采用的方案和检查结果。首次提交前禁止互读。
 
 并发能力不足时可分批运行，仍保持输入版本和上下文独立。缺少产物时记录缺口；至少两个完整方案尚未返回前，比较保持未完成。
 

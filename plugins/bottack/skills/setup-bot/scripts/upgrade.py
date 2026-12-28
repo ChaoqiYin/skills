@@ -114,6 +114,11 @@ def migrate(config):
         if fields.get("attachments") is None:
             fields["attachments"] = old
         actions.append("Use issueTracker.fields.attachments instead of recordings")
+    if "parentRecord" in fields:
+        old = fields["parentRecord"]
+        if old is not None and (not isinstance(old, str)
+                                or not re.fullmatch(r"[a-zA-Z0-9_-]+", old)):
+            raise ValueError("Review fields.parentRecord manually. Keep remote parent fields untouched.")
 
     # Unconfigured tables can accept placeholders. Only a verified table supplies active mappings.
     if tracker.get("provider") == "none":

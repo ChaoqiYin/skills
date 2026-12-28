@@ -5,10 +5,12 @@ import json
 from pathlib import Path
 import re
 import secrets
+import threading
 import time
 from urllib.parse import urlencode
 
 import credentials
+import record_query
 
 
 class Failure(Exception):
@@ -39,17 +41,33 @@ class Client:
     def __init__(self, config, project):
         try:
             self.credentials = credentials.application(project, config)
-        except ValueError as error:
-            raise Failure(str(error), "configuration") from None
+        except (KeyError, TypeError, ValueError) as error:
+            message = str(error) or "Invalid issueTracker.app configuration."
+            raise Failure(message, "configuration") from None
         self.token = None
         self.expires = 0
         self.writing = False
+        self.lock = threading.Lock()
+
+    def ensure_token(self):
+        with self.lock:
+            if self.token and time.monotonic() < self.expires:
+                return
+            auth = self.send("POST", "/auth/v3/tenant_access_token/internal",
+                             json.dumps(self.credentials).encode(), {"Content-Type": "application/json"})
+            token = auth.get("tenant_access_token")
+            if not isinstance(token, str) or not token.strip():
+                raise Failure("Missing tenant token.", "authentication", 1)
+            self.token = token
+            self.expires = time.monotonic() + max(0, int(auth.get("expire", 0)) - 60)
 
     def send(self, method, path, body, headers):
         connection = http.client.HTTPSConnection("open.feishu.cn", timeout=90)
         try:
             connection.request(method, "/open-apis" + path, body, headers)
             response = connection.getresponse()
+            if response.status == 429:
+                raise Failure("Feishu rate limit.", "rate_limit", 1)
             if not 200 <= response.status < 300:
                 raise Failure(f"Feishu HTTP {response.status}.", "http_error", 1)
             result = json.loads(response.read())
@@ -64,14 +82,7 @@ class Client:
         return result
 
     def request(self, method, path, data=None, query=None, file=None, read=False):
-        if time.monotonic() >= self.expires:
-            auth = self.send("POST", "/auth/v3/tenant_access_token/internal",
-                             json.dumps(self.credentials).encode(), {"Content-Type": "application/json"})
-            token = auth.get("tenant_access_token")
-            if not isinstance(token, str) or not token.strip():
-                raise Failure("Missing tenant token.", "authentication", 1)
-            self.token = token
-            self.expires = time.monotonic() + max(0, int(auth.get("expire", 0)) - 60)
+        self.ensure_token()
         if query:
             path += "?" + urlencode(query, doseq=True)
         if file:
@@ -86,6 +97,55 @@ class Client:
         if path == MEDIA + "upload_part" or method == "DELETE":
             return result.get("data", {})
         return result["data"]
+
+    def record_attachments(self, base_token, table_id, record_id):
+        base = identifier(base_token)
+        table = identifier(table_id)
+        record = identifier(record_id)
+        data = self.request("POST", f"/base/v3/bases/{base}/tables/{table}/get_attachments",
+                            {"record_id_list": [record]}, read=True)
+        if not isinstance(data, dict):
+            raise Failure("Invalid Feishu response.", "api_error", 1)
+        return data
+
+    def download(self, file_token, extra, stream):
+        ident = identifier(file_token)
+        self.ensure_token()
+        path = MEDIA + ident + "/download"
+        if extra is not None:
+            path += "?" + urlencode({"extra": extra})
+        connection = http.client.HTTPSConnection("open.feishu.cn", timeout=90)
+        try:
+            connection.request("GET", "/open-apis" + path, None,
+                               {"Authorization": "Bearer " + self.token})
+            response = connection.getresponse()
+            if response.status == 429:
+                raise Failure("Feishu rate limit.", "rate_limit", 1)
+            if not 200 <= response.status < 300:
+                raise Failure(f"Feishu HTTP {response.status}.", "http_error", 1)
+            content_type = response.getheader("Content-Type") or ""
+            disposition = response.getheader("Content-Disposition") or ""
+            is_attachment = disposition.split(";", 1)[0].strip().lower() == "attachment"
+            length_header = (response.getheader("Content-Length") or "").strip()
+            transfer = (response.getheader("Transfer-Encoding") or "").lower()
+            expected_length = int(length_header) if length_header.isascii() and length_header.isdigit() else None
+            chunked = "chunked" in transfer
+            total = 0
+            while True:
+                chunk = response.read(64 * 1024)
+                if not chunk:
+                    break
+                stream.write(chunk)
+                total += len(chunk)
+            if expected_length is not None and not chunked and total != expected_length:
+                raise Failure("Incomplete attachment download.", "size_mismatch", 1)
+            return total, content_type, is_attachment
+        except Failure:
+            raise
+        except (OSError, http.client.HTTPException):
+            raise Failure("Unable to download Feishu file.", "network_error", 1) from None
+        finally:
+            connection.close()
 
 
 MEDIA = "/drive/v1/medias/"
@@ -170,9 +230,11 @@ OPTIONS = {
     "base": {
         "+wiki-get": "token", "+table-list": "offset limit", "+table-get": "",
         "+view-list": "offset limit", "+view-get": "view-id",
-        "+field-list": "offset limit", "+field-get": "field-id", "+field-create": "json",
+        "+view-get-hierarchy": "view-id",
+        "+field-list": "offset limit", "+field-list-v1": "page-size page-token",
+        "+field-get": "field-id", "+field-create": "json",
         "+field-update": "field-id json yes", "+field-delete": "field-id yes",
-        "+record-list": "offset limit view-id", "+record-search": "json",
+        "+record-list": "offset limit filter-json field-id", "+record-search": "json",
         "+record-get": "record-id", "+record-upsert": "record-id json",
         "+record-history-list": "record-id page-size max-version",
         "+record-upload-attachment": "record-id field-id file",
@@ -196,14 +258,17 @@ def execute(client, arguments):
         allowed.extend(["base-token", "table-id"])
     args = {}
     iterator = iter(options)
+    repeatable = {"file"}
+    if op == "+record-list":
+        repeatable.add("field-id")
     for flag in iterator:
         key = flag[2:]
-        if not flag.startswith("--") or key not in allowed or key in args and key != "file":
+        if not flag.startswith("--") or key not in allowed or key in args and key not in repeatable:
             raise Failure("Unsupported or duplicate option.")
         value = True if key == "yes" else next(iterator, None)
         if not value or (isinstance(value, str) and value.startswith("--")):
             raise Failure("Missing option value.")
-        if key == "file":
+        if key in repeatable:
             args.setdefault(key, []).append(value)
         else:
             args[key] = value
@@ -222,12 +287,35 @@ def execute(client, arguments):
         return client.request("GET", table)
     if op == "+view-get":
         return client.request("GET", table + "/views/" + identifier(args["view-id"]))
+    if op == "+field-list-v1":
+        try:
+            page_size = int(args.get("page-size", 100))
+        except ValueError:
+            raise Failure("Invalid page size.") from None
+        if not 1 <= page_size <= 500:
+            raise Failure("Invalid page size.")
+        query = {"page_size": page_size}
+        if "page-token" in args:
+            query["page_token"] = identifier(args["page-token"])
+        return client.request(
+            "GET", "/bitable/v1/apps/" + base + "/tables/"
+            + identifier(args["table-id"]) + "/fields", query=query)
+    if op == "+view-get-hierarchy":
+        return client.request(
+            "GET", "/bitable/v1/apps/" + base + "/tables/" + identifier(args["table-id"])
+            + "/views/" + identifier(args["view-id"]))
     if op in ("+table-list", "+field-list", "+view-list", "+record-list"):
         suffix = {"+table-list": "", "+field-list": "/fields", "+view-list": "/views",
                   "+record-list": "/records"}[op]
         query = dict(offset=int(args.get("offset", 0)), limit=int(args.get("limit", 300 if op == "+field-list" else 100)))
-        if "view-id" in args:
-            query["view_id"] = identifier(args["view-id"])
+        if "filter-json" in args:
+            try:
+                payload = record_query.parse_filter_json(args["filter-json"])
+            except ValueError:
+                raise Failure("Invalid filter JSON.") from None
+            query["filter"] = record_query.serialize_filter(payload)
+        if "field-id" in args:
+            query["field_id"] = [identifier(value) for value in args["field-id"]]
         return client.request("GET", table + suffix, query=query)
     payload = json.loads(args["json"]) if "json" in args else None
     if "json" in allowed and not (isinstance(payload, dict) and payload):

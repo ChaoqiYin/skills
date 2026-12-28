@@ -6,7 +6,7 @@ description: 将任务按范围并行分派，或让多个独立会话完成同�
 
 # 并行分派任务
 
-读取 [角色定义](../bot-mode/references/roles.md) 和 [辅助流程交接](../bot-mode/references/execution.md#辅助流程交接)，按项目 `.bottack/config.json` 选择各任务的工具。
+按[角色定义](../bot-mode/references/roles.md)及[辅助流程交接](../bot-mode/references/execution.md#辅助流程交接)分派。
 
 ## 一、确定分工
 
@@ -18,11 +18,11 @@ description: 将任务按范围并行分派，或让多个独立会话完成同�
 
 ## 二、启动会话
 
-按 [任务会话契约](../bot-mode/worker.md) 准备独立简报，写明范围、输入版本、输出位置、授权和验收方法。性能任务还须指定工作负载、测量方法、样本数及执行顺序。
+按[任务简报](../bot-mode/references/execution.md#任务简报)准备各会话的输入。性能任务另附工作负载、测量方法、样本数及执行顺序。
 
 分派验证时遵循[验证简报](../bot-mode/references/verification.md#验证简报)。在隔离目录核对实际版本。
 
-按角色配置调用工具，记录会话或进程标识。并发能力不足时分批执行，保留完整任务列表。审查或验证当前未提交改动时，先确认目标目录包含这些改动。
+按[跟踪与收集](../bot-mode/references/execution.md#跟踪与收集)启动。并发能力不足时分批执行，保留完整任务列表。审查或验证时确认目标目录包含本次未提交改动。
 
 ## 三、收集与整合
 

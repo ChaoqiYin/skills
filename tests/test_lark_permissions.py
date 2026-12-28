@@ -1,4 +1,4 @@
-"""Offline application permission checks for both issue tracker transports."""
+"""Offline application permission checks for the issue tracker."""
 
 import contextlib
 import io
@@ -6,7 +6,6 @@ import json
 from pathlib import Path
 import sys
 import tempfile
-from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -27,10 +26,9 @@ class PermissionTests(unittest.TestCase):
         (self.root / ".env").write_text("APP_ID=cli_example\nAPP_SECRET=sentinel\n")
         self.scopes = [dict(scope=name, token_types=["tenant"]) for name in permissions.REQUIRED]
         self.data = {"app": {"scopes": self.scopes}}
-        for name in ("subprocess.run", "http.client.HTTPSConnection"):
-            mock = patch(name)
-            self.addCleanup(mock.stop)
-            setattr(self, name.split(".")[-1], mock.start())
+        mock = patch("http.client.HTTPSConnection")
+        self.addCleanup(mock.stop)
+        self.HTTPSConnection = mock.start()
 
     def invoke(self, expected, *flags):
         self.config.write_text(json.dumps(dict(issueTracker=self.tracker, envFile=".env")))
@@ -54,7 +52,7 @@ class PermissionTests(unittest.TestCase):
         auth, read = self.HTTPSConnection.return_value.request.call_args_list
         self.assertEqual(auth.args[:2], ("POST", "/open-apis/auth/v3/tenant_access_token/internal"))
         self.assertEqual(read.args[:2], ("GET", "/open-apis/application/v6/applications/cli_example?lang=zh_cn"))
-        self.run.assert_not_called()
+        self.assertEqual(self.HTTPSConnection.return_value.request.call_count, 2)
 
     def test_missing_scopes_include_only_requested_operations(self):
         self.scopes[:] = [item for item in self.scopes if item["scope"] != "base:record:update"]
@@ -90,29 +88,36 @@ class PermissionTests(unittest.TestCase):
         self.assertEqual(result["unverified_scopes"], ["base:table:read"])
         self.assertEqual(result["missing_scopes"], ["wiki:node:read"])
 
-    def test_disabled_and_missing_credentials_do_not_call_either_transport(self):
+    def test_disabled_tracker_needs_no_credentials_and_missing_config_is_unverified(self):
         self.tracker["provider"] = "none"
         self.assertEqual(self.invoke(0)["status"], "skipped")
+        self.HTTPSConnection.assert_not_called()
         self.tracker["provider"] = "lark-base"
         (self.root / ".env").unlink()
-        self.assertEqual(self.invoke(2)["status"], "unverified")
-        self.run.assert_not_called()
+        self.assertEqual(self.invoke(2)["error"], "configuration")
+        self.HTTPSConnection.assert_not_called()
+        (self.root / ".env").write_text("APP_ID=cli_example\nAPP_SECRET=sentinel\n")
+        self.tracker.pop("app")
+        self.assertEqual(self.invoke(2)["error"], "configuration")
         self.HTTPSConnection.assert_not_called()
 
-    def test_cli_uses_bot_and_rejects_user_results(self):
-        del self.tracker["app"]
-        self.scopes.append(dict(scope="wiki:wiki:readonly", token_types=["tenant", "user"]))
-        for identity, status in (("bot", 0), ("user", 2)):
-            self.run.side_effect = [
-                SimpleNamespace(stdout='{"appId":"cli_example","appSecret":"sentinel"}'),
-                SimpleNamespace(stdout=json.dumps(dict(ok=True, identity=identity, data=self.data))),
-            ]
-            self.invoke(status, "--wiki")
-            command = self.run.call_args.args[0]
-            self.assertEqual(command[:4], ["lark-cli", "api", "GET",
-                                           "/open-apis/application/v6/applications/cli_example"])
-            self.assertEqual(command[command.index("--as") + 1], "bot")
-        self.HTTPSConnection.assert_not_called()
+    def test_user_attachment_download_scope_only_applies_when_mapped(self):
+        scope = "docs:document.media:download"
+        self.tracker["fields"] = dict(attachments="fldDelivery")
+        self.assertEqual(self.invoke(0)["status"], "ok")
+        self.tracker["fields"]["userAttachments"] = "fldUser"
+        self.assertEqual(self.invoke(1)["missing_scopes"], [scope])
+        self.scopes.append(dict(scope=scope))
+        result = self.invoke(2)
+        self.assertEqual(result["unverified_scopes"], [scope])
+        self.scopes[-1] = dict(scope=scope, token_types=["tenant"])
+        self.assertEqual(self.invoke(0)["status"], "ok")
+        for alternative in ("drive:drive:readonly", "drive:drive"):
+            self.scopes[-1] = dict(scope=alternative, token_types=["tenant"])
+            self.assertEqual(self.invoke(0)["status"], "ok")
+        self.tracker["fields"]["userAttachments"] = None
+        self.scopes.pop()
+        self.assertEqual(self.invoke(0)["status"], "ok")
 
     def test_invalid_response_and_network_failure_are_not_missing_permissions(self):
         for data in ({"error": "sentinel"}, {"app": {"scopes": "sentinel"}}):

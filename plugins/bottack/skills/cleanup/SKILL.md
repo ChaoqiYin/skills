@@ -1,7 +1,7 @@
 ---
 name: cleanup
 disable-model-invocation: true
-description: 清理已完成或已取消任务的本地产物。飞书任务取消后，核实归属后关闭合并请求、删除远端任务分支。支持预览和巡检。
+description: 预览、巡检和清理已完成或已取消任务的本地产物。飞书任务取消时，经归属核验后关闭合并请求、删除远端任务分支。
 ---
 
 # 清理任务产物
@@ -10,11 +10,10 @@ description: 清理已完成或已取消任务的本地产物。飞书任务取�
 
 ## 确定清理范围
 
-- 任务完成时，写完收尾日志，立即清理该任务所有版本的本地产物。无需等待或另行归档。
-- 执行或巡检时，若飞书任务已取消，先[核对合并请求和远端分支](references/cancellation.md)。保留重试所需的证据，再检查本地产物。
-- 每次巡检都在领取任务前清理已完成或已取消任务的残留文件。即使没有待领取任务或空余名额，也要检查。
-- 用户指定任务时，只清理指定任务。否则检查当前项目已完成的任务和飞书中已取消的任务。用户只要求清理本地文件时，不修改远端仓库。
-- 用户要求只读、预览或禁止删除时，只列出候选项、可清理项和保留原因。
+- 任务完成并写完收尾日志后，立即清理其所有版本的本地产物，无需另行归档。
+- 回读确认飞书任务已取消时，先按[取消流程](references/cancellation.md)核对合并请求和远端分支，保留重试证据。
+- [巡检](../lark-issue-tracker/references/states.md#巡检查询)在领单前补清已取消和已完成任务，即使没有候选或名额。
+- 指定任务时限于该任务，否则检查当前项目的已完成任务及飞书已取消任务。仅清理本地时保持远端不变。只读、预览或禁止删除时只列候选、可清理项及保留原因。
 
 ## 核对任务与文件
 
@@ -24,10 +23,10 @@ description: 清理已完成或已取消任务的本地产物。飞书任务取�
 python3 "$script" --project "$project" list
 ```
 
-1. 按返回的 `task` 分组。使用[交接记录的任务标识](../bot-mode/references/handoff.md#文件与标识)。飞书任务通常使用 `baseToken/tableId/recordId`。任务后来才关联飞书时，沿用最初的 `task.id`。
-2. 重新读取[飞书原记录](../lark-issue-tracker/references/states.md#按状态接续)。只清理状态为 `done` 的任务，以及满足[本地清理条件](references/cancellation.md#本地清理和重试)的 `cancelled` 任务。保留待验收、待合并及其他未完成任务的产物。非飞书任务须有明确的完成结论。状态不明时跳过。
-3. 对照下表核实每项归属。若历史运行的 `record.json` 只记录了数据表和记录标识，先核对实际任务表及原记录。确认唯一对应后，使用原始 `task` 单独清理。禁止按标题、编号或前缀推断归属。
-4. 检查活跃进程和其他任务的引用。确认写入结束且版本可查后，才可[封存运行目录](#分配与封存运行目录)。未登记或归属不明的文件只报告路径。
+1. 按原始 `task` 分组和传参。常见飞书标识为 `baseToken/tableId/recordId`，事后关联仍沿用[最初的任务标识](../bot-mode/references/handoff.md#文件与标识)。
+2. 使用清单中经校验的 `record` 坐标。核对同组交接、运行记录和当前任务表一致，再按记录 ID 去重回读[原记录](../lark-issue-tracker/references/states.md#按状态接续)，不扫描历史。坐标冲突时保留并报告。无 `record` 或只有 `recordHint` 时先报告，由人工核实实际表及原记录。确认唯一对应且回读为 `done` 后，用原 `task` 单独清理。禁止按标题、编号或前缀推断归属。
+3. 状态为 `done` 或满足[取消清理条件](references/cancellation.md#本地清理和重试)的 `cancelled` 才清理。非飞书任务须有明确完成结论。状态不明及待验收、待合并等未完成任务保留。
+4. 按下表核对归属、活跃进程和其他任务引用。确认写入结束且版本可查才[封存](#分配与封存运行目录)。未登记或归属不明的文件只报告路径。
 
 下表的路径均相对项目的 `.bottack/`。文件名使用 `taskKey`，传给脚本的 `task` 始终使用原始值。
 
@@ -42,22 +41,39 @@ python3 "$script" --project "$project" list
 
 ## 预览并执行
 
-将 `task` 设为已核实的任务标识。按实际状态将 `state` 设为 `done` 或 `cancelled`。用 `--keep` 保护共享文件、在用文件和唯一交付件。每个路径传一次 `--keep`，路径相对项目根目录。脚本会保留该路径所属的整项。
-
-没有保留项时使用空数组。若交付目录仍供其他任务使用，将 `list` 返回的 `taskKey` 赋给 `task_key`。将数组改为 `keep=(--keep ".bottack/deliveries/$task_key")`。
+令 `task` 为已核实的原始值，`state` 为实际的 `done` 或 `cancelled`。用相对项目根目录的路径逐项传 `--keep`，保护共享文件、在用文件和唯一交付件。脚本保留该路径所属整项。例如其他任务仍需交付目录时，将 `list` 返回的 `taskKey` 赋给 `task_key`，使用 `keep=(--keep ".bottack/deliveries/$task_key")`。无保留项时用空数组。
 
 ```bash
 keep=()
 python3 "$script" --project "$project" clean "$task" --state "$state" "${keep[@]}"
 ```
 
-核对 `preview` 和 `skipped`。删除前再次确认任务状态、归属及占用情况。无法确认时保留文件。检查通过后沿用预览时的保留项。
+核对 `preview`、`skipped`，复查状态、归属和占用。无法确认时保留。通过后沿用同一组保留项。
 
 ```bash
 python3 "$script" --project "$project" clean "$task" --state "$state" "${keep[@]}" --apply
 ```
 
-按 `removed` 报告已删除的路径。列出保留项和失败原因。某项失败时继续处理其他任务。下次巡检重新核对后重试。不要强拆锁、回退任务状态或为记录清理结果重建任务日志。
+按 `removed` 报告删除路径、保留项及失败原因。继续其他任务，下轮复核后再重试。禁止拆锁、回退任务状态或重建日志记录清理结果。
+
+## 清理用户附件缓存
+
+用户附件下载到运行目录的 `cache/user-attachments/`。使用结束后等待最后一个读写会话退出，由协调者清理该任务该运行的缓存。
+
+```bash
+python3 "$script" --project "$project" clean-user-attachments --task "$task" --run "$run"
+python3 "$script" --project "$project" clean-user-attachments --task "$task" --run "$run" --apply
+```
+
+核对预览后再执行 `--apply`。只清理已登记且确认闲置的附件缓存。遇清理锁或运行标记时跳过。保留证据、运行记录、其他运行及飞书附件。本地删除不会清除模型上下文、会话记录或日志中的附件内容。
+
+巡检用下列命令只读检查已登记的缓存、任务、版本和忙碌状态，只补清确认闲置的残留。
+
+```bash
+python3 "$script" --project "$project" list-user-attachments
+```
+
+命令不可用或归属不明时保留并报告。任务完成或取消时按[预览并执行](#预览并执行)将缓存随所属运行目录一起清理。
 
 ## 分配与封存运行目录
 

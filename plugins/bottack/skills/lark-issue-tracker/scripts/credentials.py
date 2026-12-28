@@ -15,7 +15,8 @@ FIELDS = ("appIdEnv", "appSecretEnv")
 
 def validate_app(app):
     if not isinstance(app, dict) or set(app) != set(FIELDS):
-        raise ValueError("Invalid issueTracker.app configuration.")
+        raise ValueError(
+            "Expected issueTracker.app with appIdEnv and appSecretEnv references.")
     names = []
     for field in FIELDS:
         value = app.get(field)
@@ -23,6 +24,19 @@ def validate_app(app):
         if not match or match[1] in names:
             raise ValueError(f"Expected a distinct ${{NAME}} reference in {field}.")
         names.append(match[1])
+
+
+def application_section(config):
+    tracker = config.get("issueTracker")
+    if not isinstance(tracker, dict) or tracker.get("provider") != "lark-base":
+        raise ValueError("Issue tracker is not enabled.")
+    if tracker.get("identity") != "bot":
+        raise ValueError("Expected issueTracker.identity bot for the enabled issue tracker.")
+    if "app" not in tracker:
+        raise ValueError(
+            "Missing issueTracker.app configuration. Set issueTracker.app and top-level envFile.")
+    validate_app(tracker["app"])
+    return tracker["app"]
 
 
 def source(project, config):
@@ -98,8 +112,7 @@ def resolve(project, config, section):
 
 
 def application(project, config):
-    app = config["issueTracker"]["app"]
-    validate_app(app)
+    app = application_section(config)
     resolved = resolve(project, config, app)
     return dict(app_id=resolved["appIdEnv"], app_secret=resolved["appSecretEnv"])
 
@@ -107,10 +120,10 @@ def application(project, config):
 def active_sections(config):
     sections = dict(config)
     tracker = config.get("issueTracker", {})
-    if tracker.get("provider") != "lark-base":
+    if not isinstance(tracker, dict) or tracker.get("provider") != "lark-base":
         sections.pop("issueTracker", None)
-    elif "app" in tracker:
-        validate_app(tracker["app"])
+    else:
+        application_section(config)
     return sections
 
 

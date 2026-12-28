@@ -18,7 +18,7 @@ description: 初始化项目或升级已有项目配置，查看或调整角色�
 | 升级已有项目配置 | 按[项目升级](references/upgrade.md)预览差异，确认变更后应用。不重新初始化或重置任务表 |
 | 临时调整分工 | [检查工具](references/tools.md)，只向本次简报传递选择、命令和范围 |
 | 持久调整分工 | 检查受影响的工具，更新指定角色及必要命令，保留其余设置 |
-| 配置飞书 | 只按下方飞书流程配置接入方式和任务表 |
+| 配置飞书 | 只按下方飞书流程配置应用凭据和任务表 |
 | 重置任务表 | 使用已核验的目标执行[标准重置](../lark-issue-tracker/references/configuration.md#标准重置) |
 | 创建验证技能 | 按[生成验证技能](#生成验证技能)执行并清理 |
 | 初始化项目 | 先准备基础配置，再完成用户选择的模块 |
@@ -38,11 +38,7 @@ description: 初始化项目或升级已有项目配置，查看或调整角色�
 
 ## 飞书配置
 
-未启用飞书时跳过飞书检查。首次启用时确认接入方式、任务表和是否初始化表结构。默认建议应用直连。
-
-1. 按[接入方式](../lark-issue-tracker/references/configuration.md#接入方式)保存配置并准备凭据。
-2. 启用飞书、切换接入方式或更换任务表时，先运行飞书技能的[应用权限检查](../lark-issue-tracker/references/configuration.md#检查应用权限)。列出全部缺项和开通步骤。检查未通过时保留配置，标记飞书配置未完成。
-3. 检查通过后，按[核验与保存](../lark-issue-tracker/references/configuration.md#核验与保存)复核目标和映射。重置前展示预览，用户确认后才应用。
+未启用飞书时跳过检查。首次启用时确认目标表及是否初始化表结构。启用、修改凭据或更换目标时，依次[准备凭据](../lark-issue-tracker/references/configuration.md#应用凭据)、[检查权限](../lark-issue-tracker/references/configuration.md#检查应用权限)、[核验与保存](../lark-issue-tracker/references/configuration.md#核验与保存)。检查未通过时保留配置，列出缺项、开通步骤和未完成状态。重置按[预览和确认](../lark-issue-tracker/references/configuration.md#标准重置)执行。
 
 ## 生成验证技能
 

@@ -22,7 +22,8 @@ class CredentialTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name).resolve()
         self.config = dict(envFile=".bottack/.env", issueTracker=dict(
-            provider="lark-base", app=dict(appIdEnv="${LOCAL_ID}", appSecretEnv="${LOCAL_KEY}")))
+            provider="lark-base", identity="bot",
+            app=dict(appIdEnv="${LOCAL_ID}", appSecretEnv="${LOCAL_KEY}")))
 
     def test_path_required_even_with_project_file_and_environment(self):
         credentials.prepare(self.root, self.config)
@@ -51,7 +52,20 @@ class CredentialTests(unittest.TestCase):
 
     def test_disabled_tracker_does_not_require_credentials(self):
         self.config["issueTracker"]["provider"] = "none"
+        self.config["issueTracker"].pop("app")
         credentials.prepare(self.root, self.config)
+        self.assertFalse((self.root / ".bottack/.env").exists())
+
+    def test_enabled_tracker_requires_app_configuration(self):
+        missing = self.config.copy()
+        missing["issueTracker"] = dict(self.config["issueTracker"])
+        missing["issueTracker"].pop("app")
+        for config in (missing, dict(self.config, issueTracker=dict(
+                self.config["issueTracker"], app=None))):
+            for operation in (credentials.prepare, credentials.application):
+                with self.subTest(operation=operation.__name__, config=config):
+                    with self.assertRaisesRegex(ValueError, "issueTracker.app"):
+                        operation(self.root, config)
         self.assertFalse((self.root / ".bottack/.env").exists())
 
     def test_nested_path_is_rejected(self):

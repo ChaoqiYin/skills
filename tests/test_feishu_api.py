@@ -70,6 +70,9 @@ class ApplicationTests(unittest.TestCase):
             self.tracker["app"] = app
             self.assertEqual(self.invoke(["base", "+table-get", *self.base], [], False)
                              ["error"]["type"], "configuration")
+        self.tracker.pop("app")
+        self.assertEqual(self.invoke(["base", "+table-get", *self.base], [], False)
+                         ["error"]["type"], "configuration")
         self.connection.request.assert_not_called()
 
     def test_custom_file_and_history(self):
@@ -82,6 +85,25 @@ class ApplicationTests(unittest.TestCase):
         self.assertIn("max_version=42", history.args[1])
         self.assertEqual(history.args[3]["Authorization"], "Bearer tenant_sentinel")
 
+    def test_view_hierarchy_uses_v1_and_preserves_view_get(self):
+        hierarchy = dict(code=0, data=dict(view=dict(
+            view_id="vew1", view_type="grid",
+            property=dict(hierarchy_config=dict(field_id="fldParent")))))
+        result = self.invoke(
+            ["base", "+view-get-hierarchy", *self.base, "--view-id", "vew1"],
+            [self.auth, hierarchy])
+        self.assertEqual(result["data"]["view"]["property"]["hierarchy_config"]["field_id"],
+                         "fldParent")
+        calls = self.connection.request.call_args_list
+        self.assertEqual(calls[-1].args[:2], (
+            "GET", "/open-apis/bitable/v1/apps/sample/tables/tblExample/views/vew1"))
+        self.assertIsNone(calls[-1].args[2])
+        self.invoke(["base", "+view-get", *self.base, "--view-id", "vew1"],
+                    [self.auth, dict(code=0, data=dict(view_id="vew1"))])
+        calls = self.connection.request.call_args_list
+        self.assertEqual(calls[-1].args[:2], (
+            "GET", "/open-apis/base/v3/bases/sample/tables/tblExample/views/vew1"))
+
     def test_auth_failure_is_terminal(self):
         self.invoke(["base", "+table-get", *self.base], [dict(code=101, msg="private_sentinel")], False)
         self.assertEqual(self.connection.request.call_count, 1)
@@ -92,6 +114,76 @@ class ApplicationTests(unittest.TestCase):
         self.assertTrue(result["error"]["write_may_have_occurred"])
         self.assertEqual(self.connection.request.call_count, 2)
         self.assertEqual(self.connection.request.call_args.args[0], "PATCH")
+
+    def test_record_list_filter_projection(self):
+        payload = {
+            "logic": "and",
+            "conditions": [
+                ["fldStatus", "intersects", ["待处理", "待执行"]],
+                ["fldType", "intersects", ["任务"]],
+            ],
+        }
+        result = self.invoke(
+            ["base", "+record-list", *self.base, "--offset", "3", "--limit", "10",
+             "--filter-json", json.dumps(payload, ensure_ascii=False),
+             "--field-id", "fldStatus", "--field-id", "fldType"],
+            [self.auth, dict(code=0, data={"records": []})])
+        self.assertEqual(result["identity"], "bot")
+        record_call = self.connection.request.call_args_list[-1]
+        from urllib.parse import parse_qs, urlsplit
+        parsed = urlsplit(record_call.args[1])
+        self.assertEqual(
+            parsed.path, "/open-apis/base/v3/bases/sample/tables/tblExample/records")
+        query = parse_qs(parsed.query)
+        self.assertEqual(query["offset"], ["3"])
+        self.assertEqual(query["limit"], ["10"])
+        self.assertNotIn("view_id", query)
+        self.assertEqual(query["field_id"], ["fldStatus", "fldType"])
+        self.assertEqual(json.loads(query["filter"][0]), payload)
+
+        result = self.invoke(
+            ["base", "+field-list-v1", *self.base, "--page-size", "100",
+             "--page-token", "nextPage"],
+            [self.auth, dict(code=0, data={"items": [], "has_more": False})])
+        v1_call = self.connection.request.call_args_list[-1]
+        from urllib.parse import parse_qs, urlsplit
+        parsed = urlsplit(v1_call.args[1])
+        self.assertEqual(
+            parsed.path, "/open-apis/bitable/v1/apps/sample/tables/tblExample/fields")
+        self.assertEqual(parse_qs(parsed.query), {"page_size": ["100"],
+                                                  "page_token": ["nextPage"]})
+
+        result = self.invoke(
+            ["base", "+record-list", *self.base, "--filter-json", "{}"],
+            [], False)
+        self.assertEqual(result["error"]["type"], "invalid_arguments")
+
+    def test_record_list_rejects_bad_filter_json_before_request(self):
+        for raw in ("{}", '{"logic":"xor","conditions":[]}',
+                    '{"logic":"and","conditions":[["","intersects",["x"]]]}',
+                    '{"logic":"and","conditions":[["fldStatus","intersects",{"id":"x"}]]}',
+                    '{"logic":"and","conditions":[["fldStatus","unknown",["x"]]]}',
+                    '{"logic":"and","conditions":[{"logic":"or","conditions":[]}]}',
+                    '@filter.json'):
+            with self.subTest(raw=raw):
+                result = self.invoke(
+                    ["base", "+record-list", *self.base, "--filter-json", raw],
+                    [], False)
+                self.assertEqual(result["error"]["type"], "invalid_arguments")
+                self.connection.request.assert_not_called()
+        valid = '{"logic":"and","conditions":[["fldStatus","==","待验证"]]}'
+        for extra in (
+                ["--filter-json", valid, "--filter-json", valid],
+                ["--filter-json=" + valid],
+                ["--field-id=fldStatus"],
+                ["--view-id", "vew1"],
+                ["--view-id=vew1"],
+                ["--filter-json", valid, "--view-id", "vew1"]):
+            with self.subTest(extra=extra):
+                result = self.invoke(
+                    ["base", "+record-list", *self.base, *extra], [], False)
+                self.assertEqual(result["error"]["type"], "invalid_arguments")
+                self.connection.request.assert_not_called()
 
     def test_comment_anchor_and_reply(self):
         content = json.dumps([dict(type="mention_user", mention_user="ou_test"),

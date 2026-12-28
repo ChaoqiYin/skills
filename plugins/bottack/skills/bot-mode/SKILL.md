@@ -6,48 +6,48 @@ description: 按项目角色分工调用 Codex 或 Claude Code，协调工程任
 
 # 编排工程任务
 
-用户显式调用 `bot-mode`、通过 [bot-start](../bot-start/SKILL.md) 启动巡检，或当前会话准备委派工程任务或启动多智能体协作时，执行以下规则。派生、交接或恢复的任务沿用原工作流。单独调用辅助技能时，派工只遵循[辅助流程交接](references/execution.md#辅助流程交接)，不启动总体编排。
+显式调用 `bot-mode`、通过 [bot-start](../bot-start/SKILL.md) 巡检，或准备委派工程任务、启动多智能体协作时使用。单独调用辅助技能的派工按[辅助流程交接](references/execution.md#辅助流程交接)。
 
 遵守用户指令、项目规则和平台权限。禁止强推、直接推送受保护分支或部署。讨论、计划或评审只交付请求的结果。
 
 ## 一、识别会话职责
 
-仅从 `bot-start` 接续巡检时沿用本轮同步结果和运行限制。直接调用或普通请求准备派工时，只处理用户指定的任务，不启动巡检或领单。
+仅从 `bot-start` 接续时巡检，沿用本轮同步结果和限制。其他请求只处理指定任务。
 
-已有简报时，优先按简报中的来源、角色和绝对路径接续。恢复会话或压缩上下文后，先核对原简报和进度。`coordinator` 核对工具和项目路径后继续原流程，不重复交接。其他角色只执行[任务会话契约](worker.md)，不重新发起总体调度。
+已有简报时，按来源、角色和绝对路径接续。派生、交接、恢复和上下文压缩后沿用原流程，并复核原简报和进度。`coordinator` 核对工具和项目路径后继续，无需再次交接。其他角色执行[任务会话契约](worker.md)。
 
 ## 二、核对配置和任务
 
-直接收到任务时，确定项目根目录，按[角色与工具配置](references/agents.md)读取 `.bottack/config.json`，应用本次角色调整。配置缺失或无效时，普通请求和只读巡检只报告缺项并暂停派工，不初始化或改写配置。其他任务使用 [setup-bot](../setup-bot/SKILL.md) 补齐缺项。当前会话已使用指定工具承担协调者时继续，否则按[总体调度](references/execution.md#交接总体调度)交接一次，收集结果并向用户反馈。
+确定项目根目录，按[角色与工具配置](references/agents.md)读取 `.bottack/config.json` 并应用本次调整。配置缺失或无效时，普通请求和只读巡检只报告缺项并暂停派工。其他任务用 [setup-bot](../setup-bot/SKILL.md) 补齐。当前工具与协调者分工一致时继续，否则按[总体调度](references/execution.md#交接总体调度)交接一次并收集反馈。
 
-协调者完整读取[角色定义](references/roles.md)和[自主执行](../autonomous-execution/SKILL.md)。核对目标、现有改动、输入版本、交付物、验收条件和本次限制。恢复任务时先核对[未完成交接](references/blockers.md#后续运行恢复)、活跃会话及已有产物。
+协调者完整读取[角色定义](references/roles.md)和[自主执行](../autonomous-execution/SKILL.md)，核对目标、现有改动、输入版本、交付物、验收条件和限制。恢复前核对[未完成交接](references/blockers.md#后续运行恢复)、活跃会话及已有产物。
 
 ## 三、应用触发规则
 
 完整读取[任务触发规则](references/routing.md)，记录适用规则及所需证据。目标或重要前提变化时重新检查。
 
-触发 R12 时读取[飞书需求管理](../lark-issue-tracker/SKILL.md)，按[任务状态表](../lark-issue-tracker/references/states.md#按状态接续)接续。代码交付先查[仓库交付规则](references/repository.md)。关联需求只有回读确认为进行中才能实施。只读查询不领取、不改状态、不清理。
+触发 R12 时读取[飞书需求管理](../lark-issue-tracker/SKILL.md)，按[状态](../lark-issue-tracker/references/states.md#按状态接续)接续。代码交付先查[仓库交付规则](references/repository.md)。原记录回读确认为进行中才实施。只读查询不领取、不改状态、不清理。
 
-每次巡检都按以下顺序检查，即使没有领取新任务的名额。
+[巡检](../lark-issue-tracker/references/states.md#巡检查询)按下列顺序检查，即使没有剩余名额。只读巡检只查询。
 
 1. 核对交接记录和活跃会话。
 2. [处理已取消任务](../cleanup/references/cancellation.md)。
-3. 处理已有的人工验收结论和所有[待合并记录](../lark-issue-tracker/references/delivery.md#待合并)。
-4. [清理已完成任务残留的本地产物](../cleanup/SKILL.md#确定清理范围)。
+3. 按[交付流程](../lark-issue-tracker/references/delivery.md)接续待评审，核对待验收反馈，处理待合并。
+4. [清理已完成任务的本地残留](../cleanup/SKILL.md#确定清理范围)。
 
-按任务标识统计跨轮次的活跃任务。恢复与领取共用剩余名额。同一项目的各轮巡检须互斥处理名额。每次先取得独占权，再复核名额和状态，恢复或领取一个任务。确认其他轮次能查到该任务占用的名额后，再释放独占权。无法确认独占、名额或任务状态时，暂停恢复和领取。
+按任务标识统计跨轮次活跃任务，恢复与领取共用剩余名额。飞书巡检和直接指定记录开工都用 `claim.py`，按[新领单](../lark-issue-tracker/references/claiming.md#判定脚本与必走步骤)核对共享独占、名额和写入。按[交接规则](../lark-issue-tracker/references/blockers.md#后续运行恢复)查证。持有同一项目独占权后，复核名额、依赖、交接、权限和任务状态，再执行恢复。登记占用并确认其他轮次可见后释放。无法确认独占、名额或状态时暂停恢复和领取。
 
 ## 四、组织独立会话
 
-按[调用与交接](references/execution.md)准备简报和工作目录。本工作流内的所有工程修改，包括局部修改，都要分派相互独立的 `implementation` 和 `verification` 会话。协调者不直接修改工程交付文件。多个部分共享接口或状态时先确定契约，再分派依赖工作。构建或验证前按[运行目录说明](../cleanup/SKILL.md#分配与封存运行目录)分配目录。
+按[调用与交接](references/execution.md)准备简报和工作目录。所有工程修改均由独立 `implementation` 会话实现，另派 `verification` 会话验收。协调者遵守[角色边界](references/roles.md)。共享接口或状态先定契约，再派依赖工作。构建或验证前[分配运行目录](../cleanup/SKILL.md#分配与封存运行目录)。
 
 ## 五、收集与验收
 
-核对每份报告、产物及检查证据。整合或修复需要修改文件时，重新分派实现。按[评审与验证](references/verification.md)核实最终版本。飞书任务按[交付流程](../lark-issue-tracker/references/delivery.md)接续。报告实际结果、重要取舍、会话记录、产物路径和缺口，关联需求附原记录链接、核验状态及未完成的远端操作。
+核对报告、产物和证据，按[评审与验证](references/verification.md)验收最终版本。整合或修复需要改动时重新派给实现会话。写入结束后封存运行目录。
 
-写入结束后封存运行目录。飞书任务须重新读取原记录。状态为 `done` 才算完成，状态为 `cancelled` 时按[取消清理流程](../cleanup/references/cancellation.md)处理。
+飞书按[交付流程](../lark-issue-tracker/references/delivery.md)接续，回读为 `done` 才算完成，为 `cancelled` 时按[取消流程](../cleanup/references/cancellation.md)处理。任务完成并写完收尾日志后立即[清理本地产物](../cleanup/SKILL.md)。用户要求停止或达到约定限制时结束执行，保留未完成任务的产物。
 
-确认任务完成并写完收尾日志后，立即[清理该任务所有版本的本地产物](../cleanup/SKILL.md)。报告清理结果时使用仍可访问的交付位置。用户要求停止或达到约定限制时结束执行，保留未完成任务的产物。
+报告结果、取舍、会话记录、可访问的产物和缺口。关联需求时附原记录链接、核验状态和未完成的远端操作。
 
 ## 六、处理阻塞
 

@@ -24,6 +24,10 @@ spec.loader.exec_module(handoff)
 KINDS = ("audit", "deliveries", "handoffs", "resources")
 RUN = re.compile("[0-9a-f]{32}")
 ERRORS = (OSError, ValueError, RuntimeError)
+COORDINATES = ("baseToken", "tableId", "recordId")
+COORDINATE_CONTAINERS = ("binding", "record", "taskBinding")
+IDENTIFIER = re.compile("[A-Za-z0-9_-]+")
+CANONICAL_TASK = re.compile("[A-Za-z0-9_-]+/[A-Za-z0-9_-]+/[A-Za-z0-9_-]+")
 
 
 def task_key(task):
@@ -63,6 +67,83 @@ def read(run):
     return data
 
 
+def coordinate_mapping(mapping, allow_all_null=False):
+    present = [key for key in COORDINATES if key in mapping]
+    if not present:
+        return None, None
+    values = [mapping.get(key) for key in COORDINATES]
+    if all(value is None for value in values):
+        if allow_all_null:
+            return None, None
+        return None, "Incomplete Feishu record coordinates"
+    if any(value is None for value in values):
+        return None, "Incomplete Feishu record coordinates"
+    if any(not isinstance(value, str) or not IDENTIFIER.fullmatch(value)
+           for value in values):
+        return None, "Invalid Feishu record coordinates"
+    return tuple(values), None
+
+
+def handoff_coordinates(record):
+    return [coordinate_mapping(record["task"], allow_all_null=True)]
+
+
+def record_coordinates(record):
+    result = []
+    if any(key in record for key in COORDINATES):
+        result.append(coordinate_mapping(record))
+    for name in COORDINATE_CONTAINERS:
+        value = record.get(name)
+        if isinstance(value, dict) and any(key in value for key in COORDINATES):
+            result.append(coordinate_mapping(value))
+    return result
+
+
+def annotate(pairs):
+    pairs = list(pairs)
+    groups = {}
+    own = {}
+    for _, entry in pairs:
+        declarations = entry.pop("_coordinates", [])
+        if "error" in entry or not isinstance(entry.get("task"), str):
+            continue
+        hints = []
+        coordinates = set()
+        for value, hint in declarations:
+            if hint:
+                hints.append(hint)
+            elif value is not None:
+                coordinates.add(value)
+        own[id(entry)] = (hints, coordinates)
+        groups.setdefault(entry["task"], []).append(entry)
+    for task, entries in groups.items():
+        valid = set()
+        group_hints = []
+        for entry in entries:
+            hints, coordinates = own[id(entry)]
+            valid.update(coordinates)
+            group_hints.extend(hints)
+        group_hints = list(dict.fromkeys(group_hints))
+        canonical = tuple(task.split("/")) if CANONICAL_TASK.fullmatch(task) else None
+        conflict = len(valid) > 1 or (
+            canonical is not None and any(value != canonical for value in valid))
+        if valid:
+            value = next(iter(valid)) if len(valid) == 1 and not conflict else None
+        else:
+            value = canonical if not group_hints else None
+        for entry in entries:
+            hints, _ = own[id(entry)]
+            if conflict:
+                entry["recordHint"] = "Conflicting Feishu record coordinates"
+            elif value is not None and not hints:
+                entry["record"] = dict(zip(COORDINATES, value))
+            elif hints:
+                entry["recordHint"] = "; ".join(dict.fromkeys(hints))
+            elif value is None and group_hints:
+                entry["recordHint"] = "; ".join(group_hints)
+    return pairs
+
+
 def inventory(path):
     if path.name in {".busy", ".handoff.lock"}:
         raise ValueError("Item in use")
@@ -94,6 +175,7 @@ def identify(path, entry):
             raise ValueError("Unknown run directory")
         record = read(path)
         entry.update(run=path.name, task=record["task"], version=record.get("version"))
+        entry["_coordinates"] = record_coordinates(record)
         if not isinstance(entry["version"], str) or not entry["version"].strip():
             raise ValueError("Run not sealed")
         if os.path.lexists(path / ".busy"):
@@ -106,6 +188,7 @@ def identify(path, entry):
         if record["blockerKey"] != path.stem:
             raise ValueError("Handoff name does not match its contents")
         entry["task"] = record["task"]["id"]
+        entry["_coordinates"] = handoff_coordinates(record)
     else:
         if kind == "audit":
             regular(path)
@@ -194,6 +277,101 @@ def handoff_lock(folder):
         os.close(fd)
 
 
+def attachment_entry(root, run_id, task=None):
+    path = root / "resources" / run_id / "cache/user-attachments"
+    entry = dict(kind="userAttachments", path=str(path.relative_to(root.parent)),
+                 run=run_id)
+    if task is not None:
+        entry.update(task=task, taskKey=task_key(task))
+    return entry
+
+
+def attachment_candidates(root):
+    runs = root / "resources"
+    if not os.path.lexists(runs):
+        return []
+    result = []
+    try:
+        children = sorted(directory(runs).iterdir())
+    except ERRORS as error:
+        return [dict(kind="userAttachments",
+                     path=str(runs.relative_to(root.parent)), error=str(error))]
+    for path in children:
+        if not RUN.fullmatch(path.name):
+            continue
+        entry = attachment_entry(root, path.name)
+        try:
+            directory(path)
+            record = read(path)
+            task = record["task"]
+            entry.update(task=task, taskKey=task_key(task))
+            cache = path / "cache"
+            if not os.path.lexists(cache):
+                continue
+            directory(cache)
+            target = cache / "user-attachments"
+            if not os.path.lexists(target):
+                continue
+            directory(target)
+            entry["version"] = record.get("version")
+            entry["bytes"] = inventory(target)
+            entry["busy"] = (os.path.lexists(path / ".busy")
+                             or os.path.lexists(root / ".cleanup.lock"))
+            result.append(entry)
+        except ERRORS as error:
+            entry["error"] = str(error)
+            result.append(entry)
+    return result
+
+
+def clean_user_attachments(root, task, run_id, apply=False):
+    key = task_key(task)
+    result = dict(task=task, taskKey=key, run=run_id, preview=[], removed=[], skipped=[])
+    if not RUN.fullmatch(run_id):
+        raise ValueError("Invalid run ID")
+    runs = root / "resources"
+    if not os.path.lexists(runs):
+        return result
+    entry = attachment_entry(root, run_id, task)
+    try:
+        run = directory(runs) / run_id
+        if not os.path.lexists(run):
+            return result
+        directory(run)
+        record = read(run)
+        if record["task"] != task:
+            raise ValueError("Run belongs to another task")
+        entry["version"] = record.get("version")
+        cache = run / "cache"
+        if not os.path.lexists(cache):
+            return result
+        directory(cache)
+        target = cache / "user-attachments"
+        if not os.path.lexists(target):
+            return result
+        if not apply and os.path.lexists(root / ".cleanup.lock"):
+            raise ValueError("Project cleanup lock is busy")
+        directory(target)
+        entry["bytes"] = inventory(target)
+        if os.path.lexists(run / ".busy"):
+            raise ValueError("Run is busy")
+        if apply:
+            with marker(run / ".busy"):
+                record = read(run)
+                if record["task"] != task:
+                    raise ValueError("Run belongs to another task")
+                directory(cache)
+                directory(target)
+                entry["bytes"] = inventory(target)
+                shutil.rmtree(target)
+            result["removed"].append(entry)
+        else:
+            result["preview"].append(entry)
+    except ERRORS as error:
+        result["skipped"].append(dict(entry, error=str(error)))
+    return result
+
+
 def remove(path, entry):
     kind = entry["kind"]
     if kind == "handoffs":
@@ -235,7 +413,7 @@ def marker(lock):
 def clean(root, args):
     result = dict(task=args.task, taskKey=task_key(args.task), preview=[], removed=[], skipped=[])
     protected = protected_paths(root, args.keep)
-    for path, entry in candidates(root):
+    for path, entry in annotate(candidates(root)):
         if entry.get("task", args.task) != args.task:
             continue
         if "error" in entry:
@@ -259,6 +437,7 @@ def main():
     parser.add_argument("--project", type=Path, required=True)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("list")
+    commands.add_parser("list-user-attachments")
     commands.add_parser("init").add_argument("task")
     command = commands.add_parser("seal")
     command.add_argument("run")
@@ -270,6 +449,11 @@ def main():
     command.add_argument("--keep", action="append", default=[], metavar="RELPATH",
                          help="Protect the item containing this project-relative path. Repeat as needed.")
     command.add_argument("--apply", action="store_true", help="Delete eligible items instead of previewing")
+    command = commands.add_parser("clean-user-attachments")
+    command.add_argument("--task", required=True)
+    command.add_argument("--run", required=True)
+    command.add_argument("--apply", action="store_true",
+                         help="Delete the run's user attachment cache instead of previewing")
     args = parser.parse_args()
     root = args.project.resolve(strict=True) / ".bottack"
     if args.command == "init":
@@ -288,11 +472,23 @@ def main():
     if os.path.lexists(root):
         directory(root)
     if args.command == "list":
-        return [entry for _, entry in candidates(root)]
+        return [entry for _, entry in annotate(candidates(root))]
+    if args.command == "list-user-attachments":
+        if not os.path.lexists(root):
+            return []
+        return attachment_candidates(root)
     if args.command == "seal":
         if not RUN.fullmatch(args.run):
             parser.error("Invalid run ID")
         return seal(directory(root / "resources") / args.run, args.task, args.version)
+    if args.command == "clean-user-attachments":
+        if not RUN.fullmatch(args.run):
+            parser.error("Invalid run ID")
+        task_key(args.task)
+        if args.apply and root.exists():
+            with marker(root / ".cleanup.lock"):
+                return clean_user_attachments(root, args.task, args.run, apply=True)
+        return clean_user_attachments(root, args.task, args.run, apply=False)
     if args.apply and root.exists():
         with marker(root / ".cleanup.lock"):
             return clean(root, args)

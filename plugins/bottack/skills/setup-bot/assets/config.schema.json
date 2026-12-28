@@ -4,6 +4,20 @@
   "type": "object",
   "additionalProperties": false,
   "required": ["version", "tools", "roles"],
+  "allOf": [
+    {
+      "if": {
+        "required": ["issueTracker"],
+        "properties": {
+          "issueTracker": {
+            "required": ["provider"],
+            "properties": {"provider": {"const": "lark-base"}}
+          }
+        }
+      },
+      "then": {"required": ["envFile"]}
+    }
+  ],
   "properties": {
     "version": {"const": 1},
     "envFile": {"$ref": "#/$defs/text"},
@@ -39,6 +53,15 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["provider"],
+      "allOf": [
+        {
+          "if": {
+            "required": ["provider"],
+            "properties": {"provider": {"const": "lark-base"}}
+          },
+          "then": {"required": ["app"]}
+        }
+      ],
       "properties": {
         "provider": {"enum": ["none", "lark-base"]},
         "identity": {"const": "bot"},
@@ -65,10 +88,12 @@
             "status": {"$ref": "#/$defs/optionalText"},
             "taskType": {"$ref": "#/$defs/optionalText"},
             "details": {"$ref": "#/$defs/optionalText"},
+            "userAttachments": {"$ref": "#/$defs/optionalText"},
             "acceptance": {"$ref": "#/$defs/optionalText"},
             "priority": {"$ref": "#/$defs/optionalText"},
             "assignee": {"$ref": "#/$defs/optionalText"},
             "dependencies": {"$ref": "#/$defs/optionalText"},
+            "parentRecord": {"$ref": "#/$defs/optionalText"},
             "attachments": {"$ref": "#/$defs/optionalText"}
           }
         },

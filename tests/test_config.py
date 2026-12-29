@@ -284,3 +284,27 @@ class ProjectConfigTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "outside"):
             manager.save_config(self.path, original, self.template, "roles")
         self.assertEqual(original, self.path.read_bytes())
+
+    def test_agy_tool_support_and_backward_compatibility(self):
+        self.assertEqual(self.template["tools"]["agy"], {"command": ["agy"]})
+        self.assertEqual(self.template["roles"]["coordinator"], "codex")
+        self.assertEqual(self.template["roles"]["implementation"], "claude")
+        self.assertEqual(self.template["roles"]["candidates"], ["codex", "claude"])
+        self.cli("init", data=self.template)
+        self.cli("update", "--section", "roles",
+                 data={"review": "agy", "candidates": ["codex", "agy"]})
+        self.cli("check")
+
+        legacy = json.loads(json.dumps(self.template))
+        del legacy["tools"]["agy"]
+        manager.validate_config(self.path, legacy, complete=True)
+        legacy["roles"]["review"] = "agy"
+        with self.assertRaisesRegex(ValueError, "undefined tool agy"):
+            manager.validate_config(self.path, legacy, "roles")
+
+        for bad_tool in ({"command": [" "]}, None):
+            with self.subTest(bad_tool=bad_tool):
+                invalid = json.loads(json.dumps(self.template))
+                invalid["tools"]["agy"] = bad_tool
+                with self.assertRaises(ValueError):
+                    manager.validate_config(self.path, invalid)

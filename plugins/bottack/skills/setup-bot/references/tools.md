@@ -2,7 +2,7 @@
 
 按[角色与工具配置](../../bot-mode/references/agents.md)读取命令数组，保留固定参数。只检查分工实际使用的工具。局部调整时只检查受影响的工具。
 
-1. 查找本地命令或用户指定的启动器。按 [Codex](../../bot-mode/references/codex.md) 或 [Claude Code](../../bot-mode/references/claude.md) 的说明检查版本、帮助和非交互参数。
+1. 查找本地命令或用户指定的启动器。按 [Codex](../../bot-mode/references/codex.md)、[Claude Code](../../bot-mode/references/claude.md) 或 [Antigravity](../../bot-mode/references/agy.md) 的说明检查版本、帮助和非交互参数。
 2. 检查当前环境能否设置工作目录、写入简报、读取结果和管理进程。分别标注失败和未验证项。
 3. 检查通过后再保存分工。命令可用不代表已验证实际调用。用户要求调用验证时再运行真实任务。沿用工具本地模型和认证。
 

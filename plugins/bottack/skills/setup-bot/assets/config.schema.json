@@ -26,7 +26,8 @@
       "additionalProperties": false,
       "properties": {
         "codex": {"$ref": "#/$defs/tool"},
-        "claude": {"$ref": "#/$defs/tool"}
+        "claude": {"$ref": "#/$defs/tool"},
+        "agy": {"$ref": "#/$defs/tool"}
       }
     },
     "roles": {
@@ -116,7 +117,7 @@
     }
   },
   "$defs": {
-    "client": {"enum": ["codex", "claude"]},
+    "client": {"enum": ["codex", "claude", "agy"]},
     "tool": {
       "type": "object",
       "additionalProperties": false,

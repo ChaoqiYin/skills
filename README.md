@@ -1,6 +1,6 @@
 # Bottack
 
-Bottack 在 Claude Code 和 Codex 中编排工程任务，也支持用飞书多维表格管理需求。安装插件后，无需派工的普通开发请求仍按项目原有规则执行。
+Bottack 在 Claude Code、Codex 和 Antigravity (`agy`) 中编排工程任务，也支持用飞书多维表格管理需求。安装插件后，无需派工的普通开发请求仍按项目原有规则执行。
 
 用 [bottack:setup-bot](plugins/bottack/skills/setup-bot/SKILL.md) 配置项目。日常巡检和领单用 [bottack:bot-start](plugins/bottack/skills/bot-start/SKILL.md)。处理指定工程任务用 [bottack:bot-mode](plugins/bottack/skills/bot-mode/SKILL.md)。
 
@@ -10,9 +10,11 @@ Bottack 在 Claude Code 和 Codex 中编排工程任务，也支持用飞书多�
 
 | 插件内路径 | 用途 |
 |---|---|
+| `.antigravity-plugin/plugin.json` | Antigravity (`agy`) 插件清单 |
 | `.claude-plugin/plugin.json` | Claude Code 插件清单 |
 | `.codex-plugin/plugin.json` | Codex 插件清单 |
 | `config.json` | 默认工具命令、角色分工和可选的需求管理配置 |
+| `hooks.json` | Antigravity 会话启动钩子 |
 | `hooks/` | 会话启动钩子和派工提示 |
 | `skills/` | 初始化、编排、飞书需求管理和辅助技能及其引用文档 |
 
@@ -36,7 +38,19 @@ codex plugin add bottack@chaoqiyin-skills
 
 首次安装或更新插件后，在 Codex 中用 `/hooks` 检查 `Loading bottack routing`。核对插件来源和脚本路径后，将该钩子设为可信，再启动新会话。Codex 不会运行未受信任的钩子。
 
-仓库提交并推送后，也可将本地市场地址 `.` 换成 `ChaoqiYin/skills`。
+Antigravity (`agy`)：
+
+```bash
+agy plugin install ./plugins/bottack
+```
+
+仓库提交并推送后，也可将本地市场地址 `.` 换成 `ChaoqiYin/skills`；Antigravity 也可直接从仓库目录安装：
+
+```bash
+agy plugin install https://github.com/ChaoqiYin/skills/tree/main/plugins/bottack
+```
+
+安装后可用 `agy plugin list` 或在交互会话中用 `/hooks` 核对已安装插件与钩子。
 
 ## 升级已有项目
 
@@ -48,14 +62,14 @@ codex plugin add bottack@chaoqiyin-skills
 
 ## 使用
 
-在 Claude Code 中输入下表中的命令。在 Codex 中输入 `$`，从技能列表选择对应的技能。
+在 Claude Code 中输入下表中的命令。在 Codex 中输入 `$`，从技能列表选择对应的技能。在 Antigravity 中直接输入 `/<技能名>` 调用。
 
-| 目标 | Claude Code | Codex |
-|---|---|---|
-| 初始化项目或升级配置 | `/bottack:setup-bot` | `bottack:setup-bot` |
-| 启动一轮巡检和领单 | `/bottack:bot-start` | `$bottack:bot-start` |
-| 处理指定工程任务 | `/bottack:bot-mode` | `bottack:bot-mode` |
-| 单独解释代码 | `/bottack:how` | `bottack:how` |
+| 目标 | Claude Code | Codex | Antigravity |
+|---|---|---|---|
+| 初始化项目或升级配置 | `/bottack:setup-bot` | `bottack:setup-bot` | `/setup-bot` |
+| 启动一轮巡检和领单 | `/bottack:bot-start` | `$bottack:bot-start` | `/bot-start` |
+| 处理指定工程任务 | `/bottack:bot-mode` | `bottack:bot-mode` | `/bot-mode` |
+| 单独解释代码 | `/bottack:how` | `bottack:how` | `/how` |
 
 单独调用配置或辅助技能时，只执行该技能规定的步骤。即使项目将 `.bottack/config.json` 纳入版本管理，升级配置也不会触发工程派工或项目构建。
 
@@ -192,7 +206,7 @@ FEISHU_APP_SECRET=
 
 ## 执行工具调用
 
-Codex 使用 `codex exec`，Claude Code 使用 `claude --print`。简报通过标准输入传递，调用方记录进程、日志和最终结果。具体步骤见 [调用与交接](plugins/bottack/skills/bot-mode/references/execution.md)。
+Codex 使用 `codex exec`，Claude Code 使用 `claude --print`，Antigravity 使用 `agy --input-format text --output-format json --disable-slash-commands`。简报通过标准输入传递，调用方记录进程、日志和最终结果。具体步骤见 [调用与交接](plugins/bottack/skills/bot-mode/references/execution.md)。
 
 目标会话可以通过简报中的绝对路径读取技能和任务会话契约。并发写入使用独立工作目录。工具不可用或权限拒绝时，返回具体失败及未完成部分。
 
@@ -206,11 +220,13 @@ Codex 使用 `codex exec`，Claude Code 使用 `claude --print`。简报通过�
 |---|---|---|
 | Claude Code | `SKILL.md` 文件头 | `disable-model-invocation: true` |
 | Codex | `agents/openai.yaml` | `policy` 下的 `allow_implicit_invocation: false` |
+| Antigravity | `SKILL.md` 文件头 | `disable-model-invocation: true` |
 
 ## 验证
 
 ```bash
 python3 -m unittest discover -s tests -v
+agy plugin validate ./plugins/bottack
 claude plugin validate ./plugins/bottack
 claude plugin validate ./.claude-plugin/marketplace.json
 ```

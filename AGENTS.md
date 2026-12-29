@@ -13,5 +13,5 @@
 ## 评审和修改时应保留的边界
 
 - 所有工程修改都由独立实现会话完成，再由独立验证会话核验。协调者不得接管修改或代替验证。评审和多方案比较仍按[任务触发规则](plugins/bottack/skills/bot-mode/references/routing.md)启动。
-- 会话独立性是执行要求，模型组合由项目选择。[默认配置](plugins/bottack/config.json)按角色分配 Codex 和 Claude Code，实际模型沿用各工具的本地设置。同一工具可以启动多个独立会话。仅凭工具名称或会话标识不能断言使用了不同模型。
+- 会话独立性是执行要求，模型组合由项目选择。[默认配置](plugins/bottack/config.json)按角色分配 Codex 和 Claude Code，并预置 Antigravity (`agy`) 工具命令供项目按需选用，实际模型沿用各工具的本地设置。同一工具可以启动多个独立会话。仅凭工具名称或会话标识不能断言使用了不同模型。
 - 优化成本时，优先消除重复派工和无关上下文，保留[角色职责](plugins/bottack/skills/bot-mode/references/roles.md)和独立检查。若发现候选会话提前互读、实现者自行验收、违反已确认的工具分工或验证版本不符，应指出具体路径和影响。

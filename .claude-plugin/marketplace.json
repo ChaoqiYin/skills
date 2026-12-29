@@ -1,6 +1,6 @@
 {
   "name": "chaoqiyin-skills",
-  "description": "Bottack plugins for Claude Code and Codex.",
+  "description": "Bottack plugins for Claude Code, Codex, and Antigravity.",
   "owner": {
     "name": "ChaoqiYin"
   },
@@ -8,8 +8,8 @@
     {
       "name": "bottack",
       "source": "./plugins/bottack",
-      "description": "Bottack plugin with Codex and Claude Code delegation and Feishu Base issue tracking.",
-      "version": "0.1.23"
+      "description": "Bottack plugin with Codex, Claude Code, and Antigravity delegation and Feishu Base issue tracking.",
+      "version": "0.1.24"
     }
   ]
 }

@@ -1,6 +1,6 @@
 # 调用与交接
 
-按角色配置选择本地命令，启动独立会话、传入简报并收集结果。使用前读取所选工具的 [Codex](codex.md) 或 [Claude Code](claude.md) 调用说明。
+按角色配置选择本地命令，启动独立会话、传入简报并收集结果。使用前读取所选工具的 [Codex](codex.md)、[Claude Code](claude.md) 或 [Antigravity](agy.md) 调用说明。
 
 ## 交接总体调度
 

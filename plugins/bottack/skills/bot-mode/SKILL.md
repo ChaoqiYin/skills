@@ -1,7 +1,7 @@
 ---
 name: bot-mode
 disable-model-invocation: true
-description: 按项目角色分工调用 Codex 或 Claude Code，协调工程任务并验收结果。启用飞书多维表格时，关联需求、进展、阻塞和验收状态。项目配置使用 setup-bot。
+description: 按项目角色分工调用 Codex、Claude Code 或 Antigravity (agy)，协调工程任务并验收结果。启用飞书多维表格时，关联需求、进展、阻塞和验收状态。项目配置使用 setup-bot。
 ---
 
 # 编排工程任务

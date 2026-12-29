@@ -188,3 +188,13 @@ class SkillContracts(unittest.TestCase):
             with self.subTest(name=name):
                 links = re.findall(r"\]\(([^)#]+)#[^)]+\)", page.read_text())
                 self.assertIn(policy, [(page.parent / link).resolve() for link in links])
+
+    def test_agy_reference_is_linked_from_execution_and_tools(self):
+        agy_ref = SKILLS / "bot-mode/references/agy.md"
+        self.assertTrue(agy_ref.is_file())
+        for path in (SKILLS / "bot-mode/references/execution.md",
+                     SKILLS / "setup-bot/references/tools.md"):
+            with self.subTest(page=path.relative_to(ROOT)):
+                links = re.findall(r"\]\(([^)#]+\.md)\)", path.read_text())
+                self.assertIn(agy_ref.resolve(),
+                              [(path.parent / link).resolve() for link in links])

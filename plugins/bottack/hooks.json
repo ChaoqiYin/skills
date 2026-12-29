@@ -1,0 +1,10 @@
+{
+  "bottack-routing": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "python3 ./hooks/agy-session-start.py"
+      }
+    ]
+  }
+}

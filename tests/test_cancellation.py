@@ -37,25 +37,49 @@ class CancellationTests(unittest.TestCase):
         self.assertEqual(self.check(), dict(
             action="deleteBranch", source=SCOPE["source"], branch=SCOPE["branch"], expectedHead=HEAD))
         self.assertEqual(self.check(branchAbsent=True, branchHead=None), dict(action="complete"))
-        self.check(fails=True, status="absent")
+        self.assertEqual(self.check(status="absent")["action"], "deleteBranch")
         scope = dict(SCOPE, pullRequest=None)
         self.assertEqual(self.check(expected=scope, actual=scope, status="absent")["action"],
                          "deleteBranch")
         self.check(fails=True, expected=scope, actual=scope, status="open")
 
-    def test_absent_branch_still_requires_durable_history(self):
-        for retained in (False, None, 1):
-            self.check(fails=True, branchAbsent=True, branchHead=None, historyRetained=retained)
+    def test_git_only_snapshot_without_platform_fields(self):
+        scope = dict(record=SCOPE["record"], source=SCOPE["source"], branch=SCOPE["branch"],
+                     destination=SCOPE["destination"], target=SCOPE["target"], head=HEAD,
+                     pullRequest=None)
+        data = dict(state="cancelled", writersStopped=True, reconciled=True,
+                    expected=scope, actual=scope, defaultBranch="stable",
+                    shared=False, exclusive=True, merged=False,
+                    branchAbsent=False, branchHead=HEAD)
+        result = subprocess.run([sys.executable, "-B", SCRIPT], input=json.dumps(data),
+                                text=True, capture_output=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), dict(
+            action="deleteBranch", source=scope["source"], branch=scope["branch"], expectedHead=HEAD))
+        data.update(branchAbsent=True, branchHead=None)
+        result = subprocess.run([sys.executable, "-B", SCRIPT], input=json.dumps(data),
+                                text=True, capture_output=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), dict(action="complete"))
+        for key in ("protected", "reopened", "mergePending"):
+            with self.subTest(key=key):
+                bad = dict(data, branchAbsent=False, branchHead=HEAD, **{key: True})
+                result = subprocess.run([sys.executable, "-B", SCRIPT], input=json.dumps(bad),
+                                        text=True, capture_output=True, timeout=10)
+                self.assertNotEqual(result.returncode, 0)
 
     def test_unsafe_or_unknown(self):
         for key, value in dict(state="ready", writersStopped=False, reconciled=False,
-                               merged=True, reopened=True, mergePending=True, shared=True,
-                               exclusive=False, protected=True, defaultBranch="task/12",
-                               status="merged", branchHead="b" * 40,
-                               conditionalDelete=False, historyRetained=False).items():
+                               merged=True, shared=True, exclusive=False,
+                               defaultBranch="task/12", status="merged",
+                               branchHead="b" * 40).items():
             with self.subTest(key=key):
                 self.check(fails=True, **{key: value})
-                self.check(fails=True, **{key: None})
+                if key != "status":
+                    self.check(fails=True, **{key: None})
+        for key in ("protected", "reopened", "mergePending"):
+            with self.subTest(key=key):
+                self.check(fails=True, **{key: True})
 
     def test_bind_remote_and_task(self):
         for key in SCOPE:

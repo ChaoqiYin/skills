@@ -10,14 +10,21 @@ def merge_step(data):
     approval = data.get("manualMergeApproval")
     if not isinstance(request, dict) or not isinstance(approval, dict):
         raise ValueError("Missing pull request or manual approval")
-    url, target = request.get("url"), request.get("target")
+    target = request.get("target")
     if not all(isinstance(value, str) and value.strip()
-               for value in (url, target, approval.get("actor"))):
+               for value in (target, approval.get("actor"))):
         raise ValueError("Missing merge scope or approver")
-    scope = dict(record=data["record"], version=data["version"], url=url, target=target)
+    scope = dict(record=data["record"], version=data["version"], target=target)
     if request.get("head") != data["version"] or any(
             approval.get(key) != value for key, value in scope.items()):
         raise ValueError("Merge approval does not match the delivery")
+    optional = {}
+    for key in ("url", "branch"):
+        req_val, app_val = request.get(key), approval.get(key)
+        if req_val is not None or app_val is not None:
+            if not isinstance(req_val, str) or not req_val.strip() or req_val != app_val:
+                raise ValueError(f"Mismatched or invalid {key}")
+            optional[key] = req_val
     if request.get("status") == "merged":
         commit = request.get("mergeCommit")
         if not isinstance(commit, str) or not commit.strip():
@@ -26,7 +33,7 @@ def merge_step(data):
     if (request.get("status") != "open" or request.get("ready") is not True
             or request.get("mergeCommit") is not None):
         raise ValueError("Pull request is not ready to merge")
-    return dict(action="merge", url=url, target=target, head=data["version"])
+    return dict(action="merge", target=target, head=data["version"], **optional)
 
 
 def add_session(sessions, session):

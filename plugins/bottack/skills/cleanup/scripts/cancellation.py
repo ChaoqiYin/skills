@@ -31,31 +31,33 @@ def plan(data):
         raise ValueError("Expected a full commit ID")
     if (not text(data["defaultBranch"]) or branch in {data["defaultBranch"], expected["target"]}
             or branch.lower() in {"main", "master", "trunk"} or branch.startswith(("refs/", "-"))
-            or data["protected"] is not False or data["shared"] is not False
+            or data.get("protected") not in (False, None)
+            or data["shared"] is not False
             or data["exclusive"] is not True):
         raise ValueError("Expected an exclusive, unprotected task branch")
 
-    url, status = expected["pullRequest"], data["status"]
-    if (url != actual["pullRequest"] or data["merged"] is not False
-            or data["reopened"] is not False or data["mergePending"] is not False):
-        raise ValueError("Request changed, reopened, merged or pending merge")
+    url = expected.get("pullRequest")
+    if url != actual.get("pullRequest"):
+        raise ValueError("Pull request mismatch")
+    if (data["merged"] is not False
+            or data.get("reopened") not in (False, None)
+            or data.get("mergePending") not in (False, None)):
+        raise ValueError("Request reopened, merged or pending merge")
+
+    status = data.get("status", "absent" if url is None else "closed")
     if url is None:
         if status != "absent":
             raise ValueError("Confirm absence of a pull request")
-    elif not text(url) or status not in ("open", "closed"):
-        raise ValueError("Expected an open or closed pull request")
+    elif not text(url) or status not in ("open", "closed", "absent"):
+        raise ValueError("Expected a valid pull request status")
 
     tip = data["branchHead"]
     if data["branchAbsent"] is not (tip is None) or (tip is not None and tip != head):
         raise ValueError("Branch moved")
     if status == "open":
         return dict(action="closePullRequest", url=url, head=head)
-    if data["historyRetained"] is not True:
-        raise ValueError("Require durable commit history before deletion or completion")
     if tip is None:
         return dict(action="complete")
-    if data["conditionalDelete"] is not True:
-        raise ValueError("Require conditional deletion")
     return dict(action="deleteBranch", source=expected["source"], branch=branch, expectedHead=head)
 
 

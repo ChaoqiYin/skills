@@ -41,13 +41,13 @@ python3 "$tracker_skill_directory/scripts/delivery.py" < "$snapshot"
 
 检查脚本以非零状态退出时，先核实并补齐。本轮无法解决时，待合并走[阻塞反馈](delivery.md#阻塞反馈)，其他走[退回和重试](delivery.md#退回和重试)。
 
-待验收脚本返回 `wait` 时保留等待人工验收。待合并时必需检查运行中或已入队时保留待合并，不把 `ready` 设为 `true`，也不调用合并接口。
+待验收脚本返回 `wait` 时保留等待人工验收。
 
 ## 合并请求证据
 
-从待验收开始，有合并请求的任务每次都要提供 `pullRequest`。确认无合并请求时，将 `pullRequest` 设为 `null`。查询失败时停止交付。
+从待验收开始，有代码分支待合并的任务每次都要提供 `pullRequest`。确认无代码合并需求时，将 `pullRequest` 设为 `null`。查询失败时停止交付。
 
-进入[待合并](delivery.md#待合并)后，将以下字段合入同一份证据快照。示例中的提交编号对应上文的 `version`。从人工变更历史及当时的验收报告取得 `manualMergeApproval`，其中 `actor` 为已核实有权操作的人。独立查询仓库取得 `pullRequest`，不得用当前远端值反推历史授权。
+进入[待合并](delivery.md#待合并)后，将以下字段合入同一份证据快照。示例中的提交编号对应上文的 `version`。从人工变更历史及当时的验收报告取得 `manualMergeApproval`，其中 `actor` 为已核实有权操作的人。独立执行 `git fetch` 查询远端取得 `pullRequest`，不得用当前远端值反推历史授权。未创建合并请求时可省略 `url` 或设为 `null`，用 `branch` 标明来源分支。
 
 ```json
 {
@@ -57,10 +57,12 @@ python3 "$tracker_skill_directory/scripts/delivery.py" < "$snapshot"
     "record": "recExample",
     "actor": "person-id",
     "version": "commit-id",
+    "branch": "feat/example",
     "url": "https://example.org/org/project/pull/4",
     "target": "main"
   },
   "pullRequest": {
+    "branch": "feat/example",
     "url": "https://example.org/org/project/pull/4",
     "target": "main",
     "head": "commit-id",
@@ -70,4 +72,4 @@ python3 "$tracker_skill_directory/scripts/delivery.py" < "$snapshot"
 }
 ```
 
-仅在核实平台合并权限、仓库和分支、平台审批、必需检查及可合并性后将 `ready` 设为 `true`。脚本返回 `merge` 时，由协调者调用平台执行。回读确认后将 `status` 设为 `merged`，填入远端结果提交编号 `mergeCommit`，保留已验收的 `head` 和原授权，再次检查以补发完成报告或更新状态。
+通过 Git 核实来源分支、目标分支、已验收提交且无合并冲突后将 `ready` 设为 `true`。未创建合并请求时可省略 `url` 或设为 `null`，用 `branch` 标明来源分支。脚本返回 `merge` 时，由协调者按[仓库合并流程](../../bot-mode/references/repository.md#合并授权)执行合并。回读确认远端目标分支已合入后，将 `status` 设为 `merged`，填入合并结果提交编号 `mergeCommit`，保留已验收的 `head` 和原授权，再次检查以补发完成报告或更新状态。

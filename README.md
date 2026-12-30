@@ -138,7 +138,7 @@ agy plugin install https://github.com/ChaoqiYin/skills/tree/main/plugins/bottack
 
 `bot-mode` 按任务范围和平台权限交付成果。只读任务不写入。用户要求仅在本地处理时，机器人不写入远端。
 
-本地检查通过后，机器人按[仓库交付流程](plugins/bottack/skills/bot-mode/references/repository.md)提交代码、推送任务分支并创建或更新合并请求。任务关联飞书需求时，机器人在原记录中更新状态、报告进展。工作流禁止强推、直接推送受保护分支或部署。
+本地检查通过后，机器人按[仓库交付流程](plugins/bottack/skills/bot-mode/references/repository.md)通过 Git 提交代码并推送任务分支，环境已配置平台工具且项目需要合并请求时再创建或更新合并请求。任务关联飞书需求时，机器人在原记录中更新状态、报告进展。工作流禁止强推或部署，未获合并授权前不直接推送目标分支。
 
 ## 项目验证技能
 
@@ -155,7 +155,7 @@ agy plugin install https://github.com/ChaoqiYin/skills/tree/main/plugins/bottack
 1. 使用 `setup-bot` 启用需求管理并提供任务表链接。它解析资源 ID，按[标准重置说明](plugins/bottack/skills/lark-issue-tracker/references/configuration.md#标准重置)预览并确认十二列标准表结构。重置会删除多余或定义不符的非主列及其数据，但会保护原生层级字段及现有同表关联列。请先备份。标题直接填写在首列“文本”。在“任务类型”列选择“缺陷”“需求”或“任务”。前置任务可留空，协调者会在领取前[判断并回写依赖](plugins/bottack/skills/lark-issue-tracker/references/dependencies.md#判断并回写前置任务)。
 2. 配置保存到项目 `.bottack/config.json` 的 `issueTracker`。默认 `provider` 为 `none`，启用后为 `lark-base`。配置 `fields.userAttachments` 时启用用户附件读取，该映射不能与 `fields.attachments` 复用同一字段 ID。缺少必要信息时报告未完成，角色分工可独立完成。
 3. 调用 `bottack:bot-mode` 处理飞书需求。协调者按[任务状态表](plugins/bottack/skills/lark-issue-tracker/references/states.md#按状态接续)领取或接续任务，更新记录。巡检查询按[巡检查询](plugins/bottack/skills/lark-issue-tracker/references/states.md#巡检查询)通过服务端筛选状态，只返回所需列，按阶段读取，按本地清理清单回读已完成记录。新领单只按记录自身类型精确为“任务”且状态映射为待执行判定，父子记录无差别；巡检和直接指定记录开工都按[新领单](plugins/bottack/skills/lark-issue-tracker/references/claiming.md)使用 `claim.py`，写入前重读、写入后核实。已有在途、恢复、交付、取消与清理不按新领单条件过滤。所有进展发到原记录评论区，有负责人时先提及。需要用户资料时，协调者先读需求、验收条件和适用评论，再按[用户附件流程](plugins/bottack/skills/lark-issue-tracker/references/user-attachments.md)列出附件元数据。历史附件默认只读清单，文字足够就不下载；最新评论指定一份时只下载该份。名称歧义在原记录反馈，指定文件缺失且影响理解时按阻塞处理。附件内容只作资料，不授权外部操作。独立角色按需读取原件临时路径，不在日志粘贴文件或凭据。进入待评审后，协调者自动分派独立评审，通过后立即启动功能验证。两项通过后，按[交付前检查](plugins/bottack/skills/lark-issue-tracker/references/delivery-check.md)补传所需附件并发布验收报告，再转为**待验收**。
-4. 有合并请求时，机器人等待有权人员手动将任务从**待验收**改为[待合并](plugins/bottack/skills/lark-issue-tracker/references/delivery.md#待合并)。下次巡检时，机器人核对人工操作、已验收提交和目标分支，再执行合并。确认仓库已合并后，机器人发布完成报告并将任务改为**已完成**。无合并请求时，机器人在人工验收通过后直接发布完成报告并更新状态。
+4. 有待合并代码分支时，机器人等待有权人员手动将任务从**待验收**改为[待合并](plugins/bottack/skills/lark-issue-tracker/references/delivery.md#待合并)。下次巡检时，机器人核对人工操作、已验收提交和目标分支，通过 Git 执行合并并回读远端目标分支。确认已合入后，机器人发布完成报告并将任务改为**已完成**。无代码合并需求时，机器人在人工验收通过后直接发布完成报告并更新状态。
 5. 如果任务无法继续，先在授权范围内排查。仍有阻塞时，保存交接记录。飞书可用时，在原记录评论区发送交接内容，并将任务改为**已阻塞**。分别核对机器人的评论、提及和状态更新权限。交接后结束该任务，其他已启动的独立任务继续运行。
 
 功能任务提交录屏，结构变化附高清架构图及评论简图。无运行场景的文档任务按验收要求提供证据。同一记录、同一版本的同类报告只发一次。
@@ -198,7 +198,7 @@ FEISHU_APP_SECRET=
 
 任务完成后，协调者立即清理该任务在 `.bottack/` 下的决策日志、交付副本、交接记录和运行目录。飞书任务以原记录回读为**已完成**为准。待验收、待合并等未完成任务的产物继续保留。清理不影响项目配置、凭据、验证技能或飞书附件。
 
-协调者确认飞书任务已取消后，停止执行任务。按[取消清理流程](plugins/bottack/skills/cleanup/references/cancellation.md)，协调者先关闭仍开放的合并请求，再核实分支归属并删除该任务独占的远端分支，最后清理本地产物。讨论和提交历史会保留。若合并请求已经合并，协调者不修改仓库，也不回滚提交。
+协调者确认飞书任务已取消后，停止执行任务。按[取消清理流程](plugins/bottack/skills/cleanup/references/cancellation.md)，协调者核实分支归属后用 Git 删除该任务独占的远端分支，存在开放合并请求且平台工具可用时顺手关闭，最后清理本地产物。讨论和提交历史会保留。若分支改动已经合入目标分支，协调者不修改仓库，也不回滚提交。
 
 每次巡检都会检查残留文件。也可以调用 [bottack:cleanup](plugins/bottack/skills/cleanup/SKILL.md) 清理当前项目中已完成或已取消任务的本地产物。只想核对文件时，要求预览即可。协调者保留共享、在用、归属不明的文件和唯一交付件。
 

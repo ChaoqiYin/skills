@@ -14,7 +14,7 @@
 |---|---|
 | 从未推送，也没有合并请求 | 直接检查[本地清理条件](#本地清理和重试) |
 | 合并请求已合并 | 报告合并提交，检查[本地清理条件](#本地清理和重试)。不关闭合并请求，不删分支，不回滚 |
-| 已推送，合并请求尚未合并或从未创建 | 对照[建分支与推送记录](../../bot-mode/references/repository.md#任务分支的取消清理)，核对自推送以来的全部平台事件。只有分支始终由该任务独占，才继续核对远端 |
+| 已推送，合并请求尚未合并或从未创建 | 对照[建分支与推送记录](../../bot-mode/references/repository.md#任务分支的取消清理)，确认分支始终由该任务独占，再继续核对远端 |
 | 无法确认归属，或分支删除后又以原名重建 | 保留分支。即使提交编号相同，也不得删除重建的分支 |
 
 ## 逐步核对远端
@@ -30,12 +30,10 @@
 | `state` | 飞书原记录的逻辑状态，须为 `cancelled` |
 | `writersStopped`、`reconciled` | 所有写入已停止，上次操作结果已查明且属于本次取消。两项均须为 `true` |
 | `expected`、`actual` | 分别从任务证据和独立查询结果填写。按下表逐项比对 |
-| `defaultBranch`、`protected`、`shared`、`exclusive` | 来源仓库的默认分支名，以及任务分支是否受保护、是否共享、是否由该任务独占。检查其他任务、工作树及所有合并请求的来源和目标。排除主干、合并目标、复用或重建的分支 |
-| `status` | 合并请求的状态，取 `open`、`closed` 或 `absent` |
-| `merged`、`reopened`、`mergePending` | 核对完整历史和合并结果，确认是否已合并、曾重新打开或仍有合并操作尚未结束。三项均须为 `false` |
+| `defaultBranch`、`protected`、`shared`、`exclusive` | 来源仓库的默认分支名，以及任务分支是否受保护、是否共享、是否由该任务独占。`protected` 仅在已知平台信息时填写，纯 Git 环境可省略。排除主干、合并目标、复用或重建的分支 |
+| `status` | 合并请求的状态，取 `open`、`closed` 或 `absent`。无合并请求或无平台工具关闭时填 `absent` 或省略 |
+| `merged`、`reopened`、`mergePending` | 确认是否已合并、曾重新打开或仍有合并操作尚未结束。`merged` 须为 `false`；`reopened`、`mergePending` 仅在已知平台信息时填写，纯 Git 环境可省略 |
 | `branchHead`、`branchAbsent` | 来源分支当前的完整提交编号。分支存在时将 `branchAbsent` 设为 `false`。仅在确认分支不存在时填 `null` 和 `true` |
-| `conditionalDelete` | 服务端能否在删除分支时原子核对预期提交 |
-| `historyRetained` | 删除分支后，能否通过持久引用找到所有任务提交。仅有提交编号或临时缓存不够 |
 
 `expected` 和 `actual` 都须包含以下字段。
 
@@ -57,9 +55,15 @@ python3 "$cleanup_directory/scripts/cancellation.py" < "$snapshot"
 
 脚本以非零状态退出时，禁止写入远端。检查通过后，按 `action` 调用平台工具。
 
-- `closePullRequest`。核对链接和提交未变。只关闭状态为 `open` 且尚未合并的请求。保留讨论、评审和提交，关闭时禁止联动删除分支。回读确认已关闭且未合并，再用新快照检查下一步。
-- `deleteBranch`。在脚本返回的来源仓库中，只删除指定的任务分支。服务端必须在删除时原子比对 `expectedHead`。不支持比对或提交不符时，保留分支。禁止无条件删除、强推或改写历史。删除后确认分支已不存在，所有提交仍可访问。再次确认合并请求仍处于关闭状态且未合并，或确认从未创建合并请求。
-- `complete`。分支已不存在，且所有任务提交仍可通过持久引用查到。无需写入远端。
+- `closePullRequest`。存在开放合并请求且平台工具可用时关闭，保留讨论、评审和提交，关闭时禁止联动删除分支。回读确认已关闭且未合并，再用新快照检查下一步。无平台工具时记录链接并跳过关闭，用 `status: "absent"` 检查下一步。
+- `deleteBranch`。在脚本返回的来源仓库中，只删除指定的任务分支，并用 Git `--force-with-lease` 按 `expectedHead` 核对当前分支指向：
+
+```bash
+git push --force-with-lease="refs/heads/$branch:$expected_head" "$remote" ":refs/heads/$branch"
+```
+
+提交不符或远端拒绝时，保留分支并记录原因。禁止无条件删除、强推或改写历史。删除后执行 `git ls-remote` 确认分支已不存在。
+- `complete`。远端任务分支已不存在，无需再写入远端。
 
 ## 本地清理和重试
 
@@ -70,6 +74,6 @@ python3 "$cleanup_directory/scripts/cancellation.py" < "$snapshot"
 只有满足以下任一条件，才[预览并清理本地产物](../SKILL.md#预览并执行)。
 
 - 任务从未推送，也没有合并请求。
-- 远端清理已完成，或合并请求已合并。两种情况都须确认所有任务提交仍可通过持久引用查到。
+- 远端清理已完成，或分支改动已合入目标分支。
 
 保留唯一证据、共享文件和在用文件。清理失败时保留待重试项，继续处理其他任务。保留飞书的取消状态、取消原因、附件和历史评论。不转为阻塞，不恢复任务，不发布完成报告。

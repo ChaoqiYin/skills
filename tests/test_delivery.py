@@ -132,3 +132,26 @@ class DeliveryTests(unittest.TestCase):
             delivery.plan(self.data)
         self.data.update(recordingRequired=False, diagramRequired=False)
         self.assertEqual(delivery.plan(self.data)["kind"], "acceptance")
+
+    def test_git_branch_merge_without_pull_request_url(self):
+        self.confirm("attachment", file=self.data["diagram"])
+        self.confirm("acceptance")
+        version = self.data["version"]
+        branch = "feat/no-pr"
+        self.data.update(
+            state="awaiting_merge",
+            acceptedVersion=version,
+            pullRequest=dict(branch=branch, target="main", head=version, status="open", ready=True),
+            manualMergeApproval=dict(record=self.data["record"], version=version,
+                                     branch=branch, target="main", actor="person-1"),
+        )
+        self.assertEqual(delivery.plan(self.data),
+                         dict(action="merge", target="main", head=version, branch=branch))
+        for bad_branch in ("other", " ", None):
+            with self.subTest(branch=bad_branch), self.assertRaises(ValueError):
+                delivery.plan(dict(self.data, pullRequest=dict(self.data["pullRequest"], branch=bad_branch)))
+        self.data["pullRequest"].update(status="merged", mergeCommit="result")
+        del self.data["pullRequest"]["ready"]
+        self.assertEqual(delivery.plan(self.data)["kind"], "completion")
+        self.confirm("completion")
+        self.assertEqual(delivery.plan(self.data), dict(action="transition", state="done"))
